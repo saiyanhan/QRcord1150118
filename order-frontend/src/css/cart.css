@@ -10,8 +10,17 @@
   transform: translateX(-50%) scale(0.98);
   background-color: #4e342e; /* 稍微深一點的顏色 */
 }
-
-.cart-badge { background: #fff; color: #5d4037; padding: 2px 8px; border-radius: 10px; font-weight: bold; margin-right: 10px; }
+.cart-badge { 
+  background: #fff; 
+  color: #5d4037; 
+  padding: 2px 8px; 
+  border-radius: 10px; 
+  font-weight: bold; 
+  margin-right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .btn-checkout {
   background: rgba(255, 255, 255, 0.1); /* 輕微透明背景 */
   border: 1px solid rgba(255, 255, 255, 0.5);
