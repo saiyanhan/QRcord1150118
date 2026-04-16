@@ -124,6 +124,7 @@ export function useCart() {
   }, { deep: true })
 
   return {
+    tableNum,
     cart, isModalOpen, isCartModalOpen, selectedDish, orderQuantity, tempSelections,
     totalAmount, cartCount,
     addToCart, closeModal, openCartModal, closeCartModal, confirmOrder, removeFromCart, increaseQuantity, submitOrder, initCart

@@ -75,7 +75,7 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
                 <div class="dish-footer">
                   <span class="dish-price">${{ dish.price }}</span>
                   <button class="add-btn" @click.stop="addToCart(dish)">
-                    <span class="plus-icon">+</span>
+                    <span class="plus-icon">✚</span>
                   </button>
                 </div>
               </div>

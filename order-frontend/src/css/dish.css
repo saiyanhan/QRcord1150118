@@ -118,10 +118,8 @@
 .plus-icon {
   font-size: 20px;
   font-weight: bold;
-  /* 關鍵 1：將 line-height 設為 1，避免行高撐開空間 */
   line-height: 1; 
-  /* 關鍵 2：務必將 margin 設為 0，移除之前試圖手動對齊的位移 */
   margin: 0; 
-  /* 關鍵 3：有時候字體設計會讓 + 視覺重心偏上，可以用這個微調 */
+  
   display: inline-block;
-  transform: translateY(-1px);}
+  transform: translateY(-0.1px);}
