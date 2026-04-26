@@ -107,6 +107,7 @@
   transition: all 0.2s ease;
   padding: 0;
   line-height: 1;
+  
 }
 .qty-btn:hover {
   background-color: #5d4037;

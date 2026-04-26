@@ -1,31 +1,89 @@
 <script setup>
 import { onMounted, watch } from 'vue'
-import { useMenu } from './js/useMenu.js' 
+import { ref } from 'vue'
+import { useMenu } from './js/useMenu.js'
 import { useCart } from './js/useCart.js'
-// --- 1. 狀態管理 ---
+import { useAdmin } from './js/useAdmin.js'
+
+// --- 頁面切換 ---
+const currentView = ref('menu') // 'menu' 或 'admin'
+
+// 登入彈窗
+const isLoginModalOpen = ref(false)
+const loginEmail = ref('')
+const loginPassword = ref('')
+const loginError = ref('')
+
+const handleLoginClick = (e) => {
+  e.preventDefault()
+  isLoginModalOpen.value = true
+}
+
+const closeLoginModal = () => {
+  isLoginModalOpen.value = false
+  loginError.value = ''
+}
+
+const handleLogin = async () => {
+  try {
+    const axios = (await import('axios')).default
+    const API_BASE = `http://${window.location.hostname}:3000`
+    const res = await axios.post(`${API_BASE}/api/login`, {
+      email: loginEmail.value,
+      password: loginPassword.value
+    })
+    if (res.data?.data?.token) {
+      localStorage.setItem('nya_token', res.data.data.token)
+      closeLoginModal()
+      currentView.value = 'admin'
+      fetchMenu() // 重新抓菜單讓管理端顯示最新資料
+    }
+  } catch (err) {
+    loginError.value = '帳號或密碼錯誤，請再試一次。'
+  }
+}
+
+const handleLogout = () => {
+  localStorage.removeItem('nya_token')
+  currentView.value = 'menu'
+}
+
+// --- 菜單 ---
 const { menuData, activeCategory, fetchMenu, scrollToCategory } = useMenu()
 
-// 3. 從 useCart 拿走你要的功能
-const { 
+// --- 購物車 ---
+const {
   cart, isModalOpen, isCartModalOpen, selectedDish, orderQuantity, tempSelections,
   totalAmount, cartCount,
-  addToCart, closeModal, openCartModal, closeCartModal, confirmOrder, removeFromCart, increaseQuantity, submitOrder, initCart 
+  addToCart, closeModal, openCartModal, closeCartModal, confirmOrder, removeFromCart, increaseQuantity, submitOrder, initCart
 } = useCart()
 
-// 4. 原本的生命週期還是要留著，用來啟動功能
+// --- 管理後台 ---
+const { updateDish, deleteDish } = useAdmin()
+
+const handleUpdate = async (dish) => {
+  await updateDish(dish)
+}
+
+const handleDelete = async (dishId) => {
+  await deleteDish(dishId, () => fetchMenu())
+}
+
+// --- 生命週期 ---
 onMounted(() => {
-  fetchMenu() // 啟動抓菜單
-  initCart()  // 啟動讀取舊購物車
+  fetchMenu()
+  initCart()
 })
 
-// 5. 統一管理彈窗開啟時的背景滾動鎖定 (這段留在 App.vue 比較好，因為它跟 body 樣式有關)
-watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
-  document.body.style.overflow = (modal1 || modal2) ? 'hidden' : ''
+watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
+  document.body.style.overflow = (m1 || m2 || m3) ? 'hidden' : ''
 })
 </script>
 
 <template>
   <div class="nya-app">
+
+    <!-- Header -->
     <header class="main-header">
       <div class="header-flex">
         <a class="header-brand" href="#">
@@ -34,13 +92,19 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
         </a>
         <nav class="header-menu">
           <ul class="header-nav">
-            <li><a href="#" class="header-link">登入</a></li>
+            <li v-if="currentView === 'menu'">
+              <a href="#" class="header-link" @click="handleLoginClick">登入</a>
+            </li>
+            <li v-else>
+              <a href="#" class="header-link" @click="handleLogout">登出</a>
+            </li>
           </ul>
         </nav>
       </div>
     </header>
-    
-    <main class="main-content">
+
+    <!-- 顧客點餐頁 -->
+    <main v-if="currentView === 'menu'" class="main-content">
       <section class="shop-banner">
         <div class="banner-overlay">
           <div class="banner-info">
@@ -54,7 +118,7 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
 
       <nav class="category-nav">
         <div class="container nav-scroll-wrapper">
-          <button 
+          <button
             v-for="group in menuData" :key="group.name"
             :class="['nav-item', { active: activeCategory === group.name }]"
             @click="scrollToCategory(group.name)"
@@ -90,18 +154,71 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
       </div>
     </main>
 
-    <div v-if="cartCount > 0" class="cart-fab" @click="openCartModal" style="cursor: pointer;">
+    <!-- 店家管理後台 -->
+    <main v-else-if="currentView === 'admin'" class="main-content">
+      <div class="container admin-panel">
+        <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
+
+        <div v-for="group in menuData" :key="group.name" class="menu-group">
+          <h3 class="category-title">{{ group.name }}</h3>
+          <div class="dishes-grid">
+            <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
+              <div class="dish-detail" style="width: 100%;">
+                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" />
+                <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
+                  <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
+                  <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" />
+                </div>
+                <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;"></textarea>
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                  <button @click="handleUpdate(dish)" class="btn-confirm" style="flex: 1; padding: 8px;">儲存</button>
+                  <button @click="handleDelete(dish.id)" style="background: #e57373; color: white; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: bold;">刪除</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 購物車浮動按鈕（只在顧客頁顯示） -->
+    <div v-if="cartCount > 0 && currentView === 'menu'" class="cart-fab" @click="openCartModal" style="cursor: pointer;">
       <div class="cart-info">
-          <span class="cart-badge">{{ cartCount }}</span>
-          <span class="cart-total">總計 ${{ totalAmount }}</span>
+        <span class="cart-badge">{{ cartCount }}</span>
+        <span class="cart-total">總計 ${{ totalAmount }}</span>
       </div>
       <button class="btn-checkout">查看訂單</button>
     </div>
 
+    <!-- 登入彈窗 -->
+    <div v-if="isLoginModalOpen" class="modal-overlay" @click="closeLoginModal">
+      <div class="modal-container" @click.stop style="min-height: auto;">
+        <div class="modal-header">
+          <h3>店家登入</h3>
+          <button class="close-x" @click="closeLoginModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="setting-item">
+            <label>帳號（Email）</label>
+            <input v-model="loginEmail" type="email" placeholder="請輸入帳號" style="width: 100%; padding: 10px; border: 1px solid #d7ccc8; border-radius: 8px; box-sizing: border-box;" />
+          </div>
+          <div class="setting-item">
+            <label>密碼</label>
+            <input v-model="loginPassword" type="password" placeholder="請輸入密碼" style="width: 100%; padding: 10px; border: 1px solid #d7ccc8; border-radius: 8px; box-sizing: border-box;" />
+          </div>
+          <p v-if="loginError" style="color: #e57373; font-size: 14px; margin-top: 8px;">{{ loginError }}</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-confirm" @click="handleLogin">登入</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 點餐客製化彈窗 -->
     <div v-if="isModalOpen" class="modal-overlay" @click="closeModal">
       <div class="modal-container" @click.stop>
         <div class="modal-header">
-          <h3>{{ selectedDish?.name }}</h3> 
+          <h3>{{ selectedDish?.name }}</h3>
           <button class="close-x" @click="closeModal">×</button>
         </div>
         <div class="modal-body">
@@ -113,7 +230,7 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
             <div v-for="(group, idx) in selectedDish.options" :key="idx" class="setting-item">
               <label>{{ group.title }}</label>
               <div class="option-group">
-                <button 
+                <button
                   v-for="val in group.values" :key="val"
                   :class="['option-btn', { active: tempSelections[group.title] === val }]"
                   @click="tempSelections[group.title] = val"
@@ -128,7 +245,7 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
             <div class="qty-control">
               <button class="qty-btn" @click="orderQuantity > 1 ? orderQuantity-- : null">-</button>
               <span class="qty-num">{{ orderQuantity }}</span>
-              <button class="qty-btn" @click="orderQuantity++">+</button>
+              <button class="qty-btn" @click="orderQuantity++"><span class="plus-icon">+</span></button>
             </div>
           </div>
         </div>
@@ -138,6 +255,7 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
       </div>
     </div>
 
+    <!-- 訂單明細彈窗 -->
     <div v-if="isCartModalOpen" class="modal-overlay" @click="closeCartModal">
       <div class="modal-container cart-detail-modal" @click.stop>
         <div class="modal-header">
@@ -154,22 +272,22 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
               </div>
               <div class="item-options-summary">
                 <span v-for="(val, key) in item.options" :key="key">
-                  {{ key }}: {{ val }} / 
+                  {{ key }}: {{ val }} /
                 </span>
               </div>
             </div>
             <div class="item-price-action">
               <span class="price">${{ item.totalPrice }}</span>
               <div class="qty-editor" style="display: flex; align-items: center; gap: 8px; margin-top: 5px;">
-                <button 
-                  @click.stop="removeFromCart(index)" 
+                <button
+                  @click.stop="removeFromCart(index)"
                   style="width: 26px; height: 26px; border-radius: 50%; border: 1px solid #ccc; background: white; cursor: pointer; display: flex; align-items: center; justify-content: center;"
                 >
                   {{ item.quantity > 1 ? '−' : '🗑️' }}
                 </button>
                 <span style="font-weight: bold; min-width: 15px; text-align: center;">{{ item.quantity }}</span>
-                <button 
-                  @click.stop="increaseQuantity(index)" 
+                <button
+                  @click.stop="increaseQuantity(index)"
                   style="width: 26px; height: 26px; border-radius: 50%; border: 1px solid #ccc; background: white; cursor: pointer; display: flex; align-items: center; justify-content: center;"
                 >
                   +
@@ -189,15 +307,28 @@ watch([isModalOpen, isCartModalOpen], ([modal1, modal2]) => {
         </div>
       </div>
     </div>
+
   </div>
 </template>
 
 <style scoped>
-/* 這裡保留你原本的 CSS 樣式即可 */
+.admin-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d7ccc8;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+}
+.admin-input:focus {
+  outline: none;
+  border-color: #5d4037;
+}
 </style>
 
 <style>
-/* 全域設定保持在 App.vue 最下方 */
 body {
   margin: 0; padding: 0;
   font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
