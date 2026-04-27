@@ -36,7 +36,8 @@ const handleLogin = async () => {
       localStorage.setItem('nya_token', res.data.data.token)
       closeLoginModal()
       currentView.value = 'admin'
-      fetchMenu() // 重新抓菜單讓管理端顯示最新資料
+      fetchMenu()
+      fetchCategories()
     }
   } catch (err) {
     loginError.value = '帳號或密碼錯誤，請再試一次。'
@@ -59,7 +60,16 @@ const {
 } = useCart()
 
 // --- 管理後台 ---
-const { updateDish, deleteDish } = useAdmin()
+const { newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish } = useAdmin()
+
+const handleImageUpload = (e, targetDish = null) => {
+  const file = e.target.files[0]
+  if (file) uploadImage(file, targetDish)
+}
+
+const handleAdd = async () => {
+  await addDish(() => fetchMenu())
+}
 
 const handleUpdate = async (dish) => {
   await updateDish(dish)
@@ -159,11 +169,58 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
 
+        <!-- 新增餐點表單 -->
+        <div class="admin-add-form">
+          <h3 style="color: #5d4037; margin-bottom: 16px;">✚ 新增餐點</h3>
+          <div class="admin-form-grid">
+            <div>
+              <label class="admin-label">餐點名稱 *</label>
+              <input v-model="newDish.name" class="admin-input" placeholder="例：日式唐揚雞" />
+            </div>
+            <div>
+              <label class="admin-label">價格 *</label>
+              <input type="number" v-model="newDish.price" class="admin-input" placeholder="例：180" />
+            </div>
+            <div>
+              <label class="admin-label">分類 *</label>
+              <select v-model="newDish.category_id" class="admin-input">
+                <option value="" disabled>請選擇分類</option>
+                <option v-for="cat in categoryList" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="admin-label">圖片</label>
+              <div class="img-upload-box">
+                <img v-if="newDish.image_url" :src="newDish.image_url" class="img-preview" />
+                <div v-else class="img-placeholder">尚未上傳</div>
+                <label class="btn-upload" :class="{ uploading: isUploading }">
+                  {{ isUploading ? '上傳中...' : '選擇圖片' }}
+                  <input type="file" accept="image/*" @change="handleImageUpload" style="display:none;" />
+                </label>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top: 12px;">
+            <label class="admin-label">備註（選填）</label>
+            <textarea v-model="newDish.note" class="admin-input" placeholder="例：招牌料理，每日現做" style="height: 60px; resize: none;"></textarea>
+          </div>
+          <button @click="handleAdd" class="btn-confirm" style="margin-top: 14px; max-width: 160px;">新增餐點</button>
+        </div>
+
+        <!-- 現有餐點列表 -->
         <div v-for="group in menuData" :key="group.name" class="menu-group">
           <h3 class="category-title">{{ group.name }}</h3>
           <div class="dishes-grid">
             <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
               <div class="dish-detail" style="width: 100%;">
+                <div class="img-upload-box" style="margin-bottom: 8px;">
+                  <img v-if="dish.image_url" :src="dish.image_url" class="img-preview" />
+                  <div v-else class="img-placeholder">無圖片</div>
+                  <label class="btn-upload" :class="{ uploading: isUploading }">
+                    {{ isUploading ? '上傳中...' : '換圖片' }}
+                    <input type="file" accept="image/*" @change="(e) => handleImageUpload(e, dish)" style="display:none;" />
+                  </label>
+                </div>
                 <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" />
                 <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
                   <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
@@ -177,7 +234,9 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               </div>
             </div>
           </div>
+          
         </div>
+        <section class="spacer">餐點到底囉~</section>
       </div>
     </main>
 
@@ -312,6 +371,67 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 </template>
 
 <style scoped>
+.admin-add-form {
+  background: #fff;
+  border: 1px solid #efebe9;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+}
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .admin-form-grid { grid-template-columns: 1fr; }
+}
+.admin-label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  color: #8d6e63;
+  margin-bottom: 4px;
+}
+.img-upload-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.img-preview {
+  width: 70px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #d7ccc8;
+}
+.img-placeholder {
+  width: 70px;
+  height: 70px;
+  background: #f5f5f5;
+  border-radius: 8px;
+  border: 1px dashed #d7ccc8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #bbb;
+}
+.btn-upload {
+  background: #efebe9;
+  color: #5d4037;
+  border: 1px solid #d7ccc8;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.btn-upload:hover { background: #d7ccc8; }
+.btn-upload.uploading { opacity: 0.6; cursor: not-allowed; }
+
 .admin-input {
   width: 100%;
   padding: 8px 10px;
