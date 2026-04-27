@@ -1,0 +1,27 @@
+.shop-banner {
+  background-image: url('/images/banner.jpg');
+  background-size: cover;
+  background-position: center;
+  height: 180px;
+}
+.banner-overlay {
+  background: rgba(0, 0, 0, 0.2);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.banner-info {
+  text-align: center;
+}
+.shop-title {
+  color: #fff;
+  font-size: 1.6rem;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  margin-bottom: 10px;
+}
+.shop-desc {
+  color: #f0f0f0;
+  font-size: 12px;
+  margin: 3px 0;
+}

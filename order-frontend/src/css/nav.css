@@ -1,0 +1,5 @@
+.category-nav { position: sticky; top: 54px; background-color: rgba(253, 252, 251, 0.95); z-index: 999; border-bottom: 1px solid #efebe9; padding: 12px 0; }
+.nav-scroll-wrapper { display: flex; overflow-x: auto; gap: 10px; padding: 0 15px; scrollbar-width: none; }
+.nav-scroll-wrapper::-webkit-scrollbar { display: none; }
+.nav-item { background: #fff; border: 1px solid #d7ccc8; color: #8d6e63; padding: 6px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; white-space: nowrap; transition: 0.2s; }
+.nav-item.active { background-color: #5d4037; color: #fff; border-color: #5d4037; font-weight: bold; }

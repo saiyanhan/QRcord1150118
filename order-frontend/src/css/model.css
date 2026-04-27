@@ -1,0 +1,135 @@
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;  /* 使用 vw 確保佔滿寬度 */
+  height: 100vh; /* 使用 vh 確保佔滿高度 */
+  background: rgba(0, 0, 0, 0.6);
+  
+  /* 核心置中設定 */
+  display: flex;
+  justify-content: center; /* 水平置中 */
+  align-items: flex-start;  /* 從 center 改為 flex-start (靠上) */
+  padding-top: 5vh;         /* 距離頂部 5% 的螢幕高度，這會讓它看起來在上方但有呼吸感 */
+
+  
+  z-index: 2000;
+  
+  touch-action: none;
+  
+}
+.modal-container {
+  background-color: #fff;
+  position: relative;
+  width: 90%;
+  max-width: 500px;
+  min-height: 80vh;
+  max-height: 90vh; /* 限制最高佔螢幕的 85%，預留上下呼吸空間 */
+  border-radius: 16px;
+  overflow: hidden;    /* 確保子元素圓角不溢出 */
+  display: flex;       /* 啟用 Flex 佈局 */
+  flex-direction: column; /* 讓內容由上而下排列 */
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  animation: modalFadeIn 0.3s ease-out;
+}
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid #efebe9;
+  display: flex;
+  justify-content: center; /* 如果你想讓標題置中，可以改這個 */
+  align-items: center;
+  flex-shrink: 0;
+}
+.modal-header h3 {
+  margin: 0;
+  color: #5d4037;
+  font-size: 1.2rem;
+}
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;  /* 關鍵：內容過多時開啟垂直滑動 */
+  flex-grow: 1;      /* 關鍵：自動撐滿剩餘空間 */
+  -webkit-overflow-scrolling: touch; /* 讓手機版滑動更順暢 */
+}
+.modal-footer {
+  padding: 16px 20px;
+  border-top: 1px solid #efebe9;
+  background-color: #fdfcfb;
+  flex-shrink: 0; /* 防止底部被擠壓 */
+}
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}.close-x {
+  position: absolute; /* 絕對定位 */
+  top: 12px;          /* 距離頂部距離 */
+  right: 16px;        /* 距離右側距離 */
+  background: none;
+  border: none;
+  font-size: 28px;
+  color: #999;
+  cursor: pointer;
+  z-index: 10;        /* 確保在最上層 */
+  line-height: 1;     /* 避免高度撐開 */
+  padding: 5px;       /* 增加一點點點擊感範圍 */
+}
+
+.close-x:hover {
+  color: #333;        /* 滑過時變深，增加互動感 */
+}
+.modal-img { width: 100%; height: 180px; object-fit: cover; border-radius: 12px; margin-bottom: 10px; }
+.modal-price { font-size: 22px; color: #5d4037; font-weight: 800; margin-bottom: 15px; }
+.setting-item { margin-bottom: 20px; }
+.setting-item label { display: block; font-weight: bold; color: #5d4037; margin-bottom: 8px; }
+.qty-control {
+  display: flex;
+  align-items: center;
+  gap: 15px; /* 按鈕與數字之間的間距 */
+  background: #f8f5f2; /* 淺色底色背景 */
+  padding: 5px 15px;
+  border-radius: 30px; /* 膠囊形狀 */
+  width: fit-content;
+}
+
+.qty-btn {
+  width: 28px;
+  height: 28px;
+  background-color: #fff;
+  border: 1px solid #d7ccc8;
+  border-radius: 50%; /* 圓形 */
+  color: #5d4037;
+  font-size: 18px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 0;
+  line-height: 1;
+  
+}
+.qty-btn:hover {
+  background-color: #5d4037;
+  color: #fff;
+  border-color: #5d4037;
+}
+
+.qty-btn:active {
+  transform: scale(0.85); /* 點擊時縮小的 Q 彈感 */
+}
+
+.qty-num {
+  font-size: 18px;
+  font-weight: 800;
+  color: #3e2723;
+  min-width: 24px;
+  text-align: center;
+}
+
+textarea { width: 90%; height: 80px; border: 1px solid #d7ccc8; border-radius: 8px; padding: 10px; font-family: inherit; resize: none; }
+.btn-confirm { width: 100%; padding: 14px; background: #5d4037; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+.btn-confirm:hover { background-color: #3e2723; }
+.option-group { display: flex; gap: 10px; flex-wrap: wrap; }
+.option-btn { padding: 8px 16px; border: 1.5px solid #d7ccc8; background: #fff; color: #8d6e63; border-radius: 20px; cursor: pointer; transition: 0.3s; }
+.option-btn.active { background: #5d4037; color: #fff; border-color: #5d4037; }
