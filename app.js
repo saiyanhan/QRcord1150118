@@ -54,7 +54,5 @@ const HOST = '0.0.0.0'; // 👈 關鍵：必須設為 0.0.0.0，iPhone 15 才連
 app.listen(PORT, HOST, () => {
     console.log(`====================================`);
     console.log(`🚀 喵子食堂後端啟動成功 (熱點模式)！`);
-    console.log(`💻 電腦端測試: http://localhost:${PORT}`);
-    console.log(`📱 iPhone 15 API: http://172.20.10.6:${PORT}/api/product/public-dishes`);
     console.log(`====================================`);
 });
