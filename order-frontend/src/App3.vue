@@ -60,7 +60,7 @@ const {
 } = useCart()
 
 // --- 管理後台 ---
-const { newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish } = useAdmin()
+const { newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish, addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue } = useAdmin()
 
 const handleImageUpload = (e, targetDish = null) => {
   const file = e.target.files[0]
@@ -204,6 +204,26 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
             <label class="admin-label">備註（選填）</label>
             <textarea v-model="newDish.note" class="admin-input" placeholder="例：招牌料理，每日現做" style="height: 60px; resize: none;"></textarea>
           </div>
+
+          <!-- 客製化選項 -->
+          <div style="margin-top: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <label class="admin-label" style="margin: 0;">客製化選項（選填）</label>
+              <button @click="addOptionGroup(newDish.options)" class="btn-add-option">＋ 新增選項群組</button>
+            </div>
+            <div v-for="(group, gIdx) in newDish.options" :key="gIdx" class="option-group-editor">
+              <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+                <input v-model="group.title" class="admin-input" placeholder="選項名稱（例：份量調整）" style="margin: 0; flex: 1;" />
+                <button @click="removeOptionGroup(newDish.options, gIdx)" class="btn-remove">✕</button>
+              </div>
+              <div v-for="(val, vIdx) in group.values" :key="vIdx" style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px; padding-left: 12px;">
+                <input v-model="group.values[vIdx]" class="admin-input" placeholder="選項值（例：正常）" style="margin: 0; flex: 1;" />
+                <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
+              </div>
+              <button @click="addOptionValue(group)" class="btn-add-value">＋ 新增選項值</button>
+            </div>
+          </div>
+
           <button @click="handleAdd" class="btn-confirm" style="margin-top: 14px; max-width: 160px;">新增餐點</button>
         </div>
 
@@ -227,6 +247,26 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                   <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" />
                 </div>
                 <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;"></textarea>
+
+                <!-- 現有餐點的客製化選項編輯（保留原有項目） -->
+                <div style="margin-top: 12px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <label class="admin-label" style="margin: 0;">客製化選項</label>
+                    <button @click="addOptionGroup(dish.options || (dish.options = []))" class="btn-add-option">＋ 新增群組</button>
+                  </div>
+                  <div v-for="(group, gIdx) in (dish.options || [])" :key="gIdx" class="option-group-editor">
+                    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+                      <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" />
+                      <button @click="removeOptionGroup(dish.options, gIdx)" class="btn-remove">✕</button>
+                    </div>
+                    <div v-for="(val, vIdx) in group.values" :key="vIdx" style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px; padding-left: 12px;">
+                      <input v-model="group.values[vIdx]" class="admin-input" placeholder="選項值" style="margin: 0; flex: 1;" />
+                      <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
+                    </div>
+                    <button @click="addOptionValue(group)" class="btn-add-value">＋ 新增值</button>
+                  </div>
+                </div>
+
                 <div style="display: flex; gap: 10px; margin-top: 10px;">
                   <button @click="handleUpdate(dish)" class="btn-confirm" style="flex: 1; padding: 8px;">儲存</button>
                   <button @click="handleDelete(dish.id)" style="background: #e57373; color: white; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: bold;">刪除</button>
@@ -234,9 +274,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               </div>
             </div>
           </div>
-          
         </div>
-        <section class="spacer">餐點到底囉~</section>
       </div>
     </main>
 
@@ -393,7 +431,53 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
   color: #8d6e63;
   margin-bottom: 4px;
 }
-.img-upload-box {
+.option-group-editor {
+  background: #faf7f5;
+  border: 1px solid #e8e0db;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.btn-add-option {
+  background: #efebe9;
+  color: #5d4037;
+  border: 1px solid #d7ccc8;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-add-option:hover { background: #d7ccc8; }
+.btn-add-value {
+  background: none;
+  color: #8d6e63;
+  border: 1px dashed #d7ccc8;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  margin-top: 4px;
+  margin-left: 12px;
+}
+.btn-add-value:hover { background: #efebe9; }
+.btn-remove {
+  width: 26px;
+  height: 26px;
+  background: #ffebee;
+  color: #e57373;
+  border: none;
+  border-radius: 50%;
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-remove:hover { background: #e57373; color: white; }
+
+.img-upload-box {        
   display: flex;
   align-items: center;
   gap: 12px;
@@ -432,7 +516,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 .btn-upload:hover { background: #d7ccc8; }
 .btn-upload.uploading { opacity: 0.6; cursor: not-allowed; }
 
-.admin-input {
+.admin-input {        /* ← 這行補回來 */
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #d7ccc8;

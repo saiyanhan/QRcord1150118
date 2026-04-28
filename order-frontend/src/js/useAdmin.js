@@ -5,16 +5,43 @@ const API_BASE = `http://${window.location.hostname}:3000`;
 
 export function useAdmin() {
 
-  // 新增餐點表單狀態
+  // 新增餐點表單狀態（含 options）
   const newDish = ref({
     name: '',
     price: '',
     category_id: '',
     note: '',
-    image_url: ''
+    image_url: '',
+    options: [] // [{ title: '', values: [''] }]
   })
   const categoryList = ref([])
   const isUploading = ref(false)
+
+  // ===== 新增表單的 options 操作 =====
+
+  // 新增一個選項群組
+  const addOptionGroup = (targetOptions) => {
+    targetOptions.push({ title: '', values: [''] })
+  }
+
+  // 刪除一個選項群組
+  const removeOptionGroup = (targetOptions, groupIdx) => {
+    targetOptions.splice(groupIdx, 1)
+  }
+
+  // 在某群組新增一個值
+  const addOptionValue = (group) => {
+    group.values.push('')
+  }
+
+  // 刪除某群組的某個值
+  const removeOptionValue = (group, valIdx) => {
+    if (group.values.length > 1) {
+      group.values.splice(valIdx, 1)
+    } else {
+      alert('至少保留一個選項值！')
+    }
+  }
 
   // 上傳圖片到 Supabase Storage
   const uploadImage = async (file, targetDish = null) => {
@@ -33,9 +60,9 @@ export function useAdmin() {
       const url = res.data.data?.image_url
       if (url) {
         if (targetDish) {
-          targetDish.image_url = url // 修改現有餐點圖片
+          targetDish.image_url = url
         } else {
-          newDish.value.image_url = url // 新增表單圖片
+          newDish.value.image_url = url
         }
       }
     } catch (err) {
@@ -58,7 +85,7 @@ export function useAdmin() {
     }
   }
 
-  // 新增餐點
+  // 新增餐點（含 options）
   const addDish = async (onSuccess) => {
     if (!newDish.value.name || !newDish.value.price || !newDish.value.category_id) {
       alert('請填寫餐點名稱、價格和分類！')
@@ -68,6 +95,15 @@ export function useAdmin() {
       alert('請輸入正確價格！')
       return
     }
+    // 過濾掉空的 title 或 values
+    const cleanOptions = newDish.value.options
+      .filter(g => g.title.trim() !== '')
+      .map(g => ({
+        title: g.title.trim(),
+        values: g.values.filter(v => v.trim() !== '')
+      }))
+      .filter(g => g.values.length > 0)
+
     try {
       const token = localStorage.getItem('nya_token')
       const res = await axios.post(`${API_BASE}/api/product/upload-dish`, {
@@ -75,13 +111,14 @@ export function useAdmin() {
         price: newDish.value.price,
         category_id: newDish.value.category_id,
         note: newDish.value.note,
-        image_url: newDish.value.image_url
+        image_url: newDish.value.image_url,
+        options: cleanOptions
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       if (res.status === 200) {
         alert('新增成功！喵～')
-        newDish.value = { name: '', price: '', category_id: '', note: '', image_url: '' }
+        newDish.value = { name: '', price: '', category_id: '', note: '', image_url: '', options: [] }
         if (onSuccess) onSuccess()
       }
     } catch (err) {
@@ -93,8 +130,17 @@ export function useAdmin() {
     }
   }
 
-  // 修改餐點
+  // 修改餐點（含 options，保留原有項目）
   const updateDish = async (dish) => {
+    // 過濾掉空的 options
+    const cleanOptions = (dish.options || [])
+      .filter(g => g.title.trim() !== '')
+      .map(g => ({
+        title: g.title.trim(),
+        values: g.values.filter(v => v.trim() !== '')
+      }))
+      .filter(g => g.values.length > 0)
+
     try {
       const token = localStorage.getItem('nya_token')
       const res = await axios.post(`${API_BASE}/api/product/update-dish`, {
@@ -103,7 +149,8 @@ export function useAdmin() {
         price: dish.price,
         note: dish.note,
         category_id: dish.category_id,
-        image_url: dish.image_url
+        image_url: dish.image_url,
+        options: cleanOptions
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -152,6 +199,10 @@ export function useAdmin() {
     uploadImage,
     addDish,
     updateDish,
-    deleteDish
+    deleteDish,
+    addOptionGroup,
+    removeOptionGroup,
+    addOptionValue,
+    removeOptionValue
   }
 }
