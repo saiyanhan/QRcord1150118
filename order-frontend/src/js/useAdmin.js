@@ -12,7 +12,7 @@ export function useAdmin() {
     category_id: '',
     note: '',
     image_url: '',
-    options: [] // [{ title: '', values: [''] }]
+    options: [] // [{ title: '', values: [{ label: '', extraPrice: 0 }] }]
   })
   const categoryList = ref([])
   const isUploading = ref(false)
@@ -21,7 +21,7 @@ export function useAdmin() {
 
   // 新增一個選項群組
   const addOptionGroup = (targetOptions) => {
-    targetOptions.push({ title: '', values: [''] })
+    targetOptions.push({ title: '', values: [{ label: '', extraPrice: 0 }] })
   }
 
   // 刪除一個選項群組
@@ -31,7 +31,7 @@ export function useAdmin() {
 
   // 在某群組新增一個值
   const addOptionValue = (group) => {
-    group.values.push('')
+    group.values.push({ label: '', extraPrice: 0 })
   }
 
   // 刪除某群組的某個值
@@ -85,6 +85,19 @@ export function useAdmin() {
     }
   }
 
+  // 清理 options 的共用函式（確保格式正確）
+  const cleanOptionsData = (options) => {
+    return (options || [])
+      .filter(g => g.title.trim() !== '')
+      .map(g => ({
+        title: g.title.trim(),
+        values: g.values
+          .filter(v => v.label.trim() !== '')
+          .map(v => ({ label: v.label.trim(), extraPrice: Number(v.extraPrice) || 0 }))
+      }))
+      .filter(g => g.values.length > 0)
+  }
+
   // 新增餐點（含 options）
   const addDish = async (onSuccess) => {
     if (!newDish.value.name || !newDish.value.price || !newDish.value.category_id) {
@@ -95,14 +108,6 @@ export function useAdmin() {
       alert('請輸入正確價格！')
       return
     }
-    // 過濾掉空的 title 或 values
-    const cleanOptions = newDish.value.options
-      .filter(g => g.title.trim() !== '')
-      .map(g => ({
-        title: g.title.trim(),
-        values: g.values.filter(v => v.trim() !== '')
-      }))
-      .filter(g => g.values.length > 0)
 
     try {
       const token = localStorage.getItem('nya_token')
@@ -112,7 +117,7 @@ export function useAdmin() {
         category_id: newDish.value.category_id,
         note: newDish.value.note,
         image_url: newDish.value.image_url,
-        options: cleanOptions
+        options: cleanOptionsData(newDish.value.options)
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -132,15 +137,6 @@ export function useAdmin() {
 
   // 修改餐點（含 options，保留原有項目）
   const updateDish = async (dish) => {
-    // 過濾掉空的 options
-    const cleanOptions = (dish.options || [])
-      .filter(g => g.title.trim() !== '')
-      .map(g => ({
-        title: g.title.trim(),
-        values: g.values.filter(v => v.trim() !== '')
-      }))
-      .filter(g => g.values.length > 0)
-
     try {
       const token = localStorage.getItem('nya_token')
       const res = await axios.post(`${API_BASE}/api/product/update-dish`, {
@@ -150,7 +146,7 @@ export function useAdmin() {
         note: dish.note,
         category_id: dish.category_id,
         image_url: dish.image_url,
-        options: cleanOptions
+        options: cleanOptionsData(dish.options)
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })

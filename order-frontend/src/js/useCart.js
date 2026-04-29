@@ -26,8 +26,9 @@ export function useCart() {
 
   const addToCart = (dish) => {
     selectedDish.value = dish
-    orderQuantity.value = 1 
-    specialInstructions.value = '' 
+    orderQuantity.value = 1
+    specialInstructions.value = ''
+    // 初始值改為存整個 { label, extraPrice } 物件
     const initial = {}
     if (dish.options && Array.isArray(dish.options)) {
       dish.options.forEach(opt => { initial[opt.title] = opt.values[0] })
@@ -38,16 +39,23 @@ export function useCart() {
 
   const confirmOrder = () => {
     if (!selectedDish.value) return
+
+    // 加價計算：直接讀 extraPrice 欄位，不再解析字串
     let optionsExtraPrice = 0
     Object.values(tempSelections.value).forEach(val => {
-      const match = val.match(/\+\$(\d+)/)
-      if (match) optionsExtraPrice += parseInt(match[1])
+      if (val?.extraPrice) optionsExtraPrice += Number(val.extraPrice)
     })
     const unitPrice = selectedDish.value.price + optionsExtraPrice
-    
-    const existingIndex = cart.value.findIndex(item => 
-      item.dishId === selectedDish.value.id && 
-      JSON.stringify(item.options) === JSON.stringify(tempSelections.value)
+
+    // 比對時用 label 字串（方便顯示與比對）
+    const selectionsForCompare = {}
+    Object.entries(tempSelections.value).forEach(([key, val]) => {
+      selectionsForCompare[key] = val?.label ?? val
+    })
+
+    const existingIndex = cart.value.findIndex(item =>
+      item.dishId === selectedDish.value.id &&
+      JSON.stringify(item.options) === JSON.stringify(selectionsForCompare)
     )
 
     if (existingIndex > -1) {
@@ -55,17 +63,17 @@ export function useCart() {
       cart.value[existingIndex].totalPrice = cart.value[existingIndex].quantity * unitPrice
     } else {
       cart.value.push({
-        id: Date.now(), 
+        id: Date.now(),
         dishId: selectedDish.value.id,
         name: selectedDish.value.name,
-        price: unitPrice, 
+        price: unitPrice,
         quantity: orderQuantity.value,
-        options: { ...tempSelections.value },
+        options: selectionsForCompare, // 購物車只存顯示用的 label 字串
         note: specialInstructions.value,
-        totalPrice: unitPrice * orderQuantity.value 
+        totalPrice: unitPrice * orderQuantity.value
       })
     }
-    closeModal() 
+    closeModal()
   }
 
   const removeFromCart = (index) => {

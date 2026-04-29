@@ -213,11 +213,31 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
             </div>
             <div v-for="(group, gIdx) in newDish.options" :key="gIdx" class="option-group-editor">
               <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
-                <input v-model="group.title" class="admin-input" placeholder="選項名稱（例：份量調整）" style="margin: 0; flex: 1;" />
+                <input v-model="group.title" class="admin-input" placeholder="選項名稱（例：客製化）" style="margin: 0; flex: 1;" />
                 <button @click="removeOptionGroup(newDish.options, gIdx)" class="btn-remove">✕</button>
               </div>
-              <div v-for="(val, vIdx) in group.values" :key="vIdx" style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px; padding-left: 12px;">
-                <input v-model="group.values[vIdx]" class="admin-input" placeholder="選項值（例：正常）" style="margin: 0; flex: 1;" />
+              <div
+                v-for="(val, vIdx) in group.values" :key="vIdx"
+                style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px; padding-left: 12px;"
+              >
+                <!-- 選項名稱 -->
+                <input
+                  v-model="group.values[vIdx].label"
+                  class="admin-input"
+                  placeholder="選項值（例：加蛋）"
+                  style="margin: 0; flex: 1;"
+                />
+                <!-- 加價金額 -->
+                <div class="extra-price-box">
+                  <span class="extra-price-prefix">+$</span>
+                  <input
+                    type="number"
+                    v-model.number="group.values[vIdx].extraPrice"
+                    class="admin-input extra-price-input"
+                    placeholder="0"
+                    min="0"
+                  />
+                </div>
                 <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
               </div>
               <button @click="addOptionValue(group)" class="btn-add-value">＋ 新增選項值</button>
@@ -248,7 +268,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 </div>
                 <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;"></textarea>
 
-                <!-- 現有餐點的客製化選項編輯（保留原有項目） -->
+                <!-- 現有餐點的客製化選項編輯 -->
                 <div style="margin-top: 12px;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                     <label class="admin-label" style="margin: 0;">客製化選項</label>
@@ -259,8 +279,28 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                       <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" />
                       <button @click="removeOptionGroup(dish.options, gIdx)" class="btn-remove">✕</button>
                     </div>
-                    <div v-for="(val, vIdx) in group.values" :key="vIdx" style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px; padding-left: 12px;">
-                      <input v-model="group.values[vIdx]" class="admin-input" placeholder="選項值" style="margin: 0; flex: 1;" />
+                    <div
+                      v-for="(val, vIdx) in group.values" :key="vIdx"
+                      style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px; padding-left: 12px;"
+                    >
+                      <!-- 選項名稱 -->
+                      <input
+                        v-model="group.values[vIdx].label"
+                        class="admin-input"
+                        placeholder="選項值（例：加蛋）"
+                        style="margin: 0; flex: 1;"
+                      />
+                      <!-- 加價金額 -->
+                      <div class="extra-price-box">
+                        <span class="extra-price-prefix">+$</span>
+                        <input
+                          type="number"
+                          v-model.number="group.values[vIdx].extraPrice"
+                          class="admin-input extra-price-input"
+                          placeholder="0"
+                          min="0"
+                        />
+                      </div>
                       <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
                     </div>
                     <button @click="addOptionValue(group)" class="btn-add-value">＋ 新增值</button>
@@ -275,6 +315,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
             </div>
           </div>
         </div>
+        <section class="spacer">餐點到底囉~</section>
       </div>
     </main>
 
@@ -328,11 +369,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               <label>{{ group.title }}</label>
               <div class="option-group">
                 <button
-                  v-for="val in group.values" :key="val"
-                  :class="['option-btn', { active: tempSelections[group.title] === val }]"
+                  v-for="val in group.values" :key="val.label"
+                  :class="['option-btn', { active: tempSelections[group.title]?.label === val.label }]"
                   @click="tempSelections[group.title] = val"
                 >
-                  {{ val }}
+                  <!-- 有加價就顯示 +$金額，否則只顯示名稱 -->
+                  {{ val.label }}{{ val.extraPrice > 0 ? ` +$${val.extraPrice}` : '' }}
                 </button>
               </div>
             </div>
@@ -477,7 +519,40 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 }
 .btn-remove:hover { background: #e57373; color: white; }
 
-.img-upload-box {        
+/* 加價欄位樣式 */
+.extra-price-box {
+  display: flex;
+  align-items: center;
+  border: 1px solid #d7ccc8;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 90px;
+  flex-shrink: 0;
+}
+.extra-price-prefix {
+  background: #f5f0ee;
+  color: #8d6e63;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 0 6px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  border-right: 1px solid #d7ccc8;
+}
+.extra-price-input {
+  border: none !important;
+  border-radius: 0 !important;
+  width: 100%;
+  padding: 8px 6px !important;
+  margin: 0 !important;
+}
+.extra-price-input:focus {
+  outline: none;
+}
+
+.img-upload-box {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -516,7 +591,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 .btn-upload:hover { background: #d7ccc8; }
 .btn-upload.uploading { opacity: 0.6; cursor: not-allowed; }
 
-.admin-input {        /* ← 這行補回來 */
+.admin-input {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #d7ccc8;
