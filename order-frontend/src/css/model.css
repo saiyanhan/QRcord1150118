@@ -51,6 +51,7 @@
   flex-grow: 1;      /* 關鍵：自動撐滿剩餘空間 */
   -webkit-overflow-scrolling: touch; /* 讓手機版滑動更順暢 */
 }
+
 .modal-footer {
   padding: 16px 20px;
   border-top: 1px solid #efebe9;

@@ -166,8 +166,20 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
     <!-- 店家管理後台 -->
     <main v-else-if="currentView === 'admin'" class="main-content">
+      <nav class="category-nav">
+        <div class="container nav-scroll-wrapper">
+          <button
+            v-for="group in menuData" :key="group.name"
+            :class="['nav-item', { active: activeCategory === group.name }]"
+            @click="scrollToCategory(group.name)"
+          >
+            {{ group.name }}
+          </button>
+        </div>
+      </nav>
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
+        
 
         <!-- 新增餐點表單 -->
         <div class="admin-add-form">
@@ -248,7 +260,10 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         </div>
 
         <!-- 現有餐點列表 -->
-        <div v-for="group in menuData" :key="group.name" class="menu-group">
+        <div v-for="group in menuData" 
+    :key="group.name" 
+    :id="'cat-' + group.name" 
+    class="menu-group">
           <h3 class="category-title">{{ group.name }}</h3>
           <div class="dishes-grid">
             <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
@@ -451,160 +466,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 </template>
 
 <style scoped>
-.admin-add-form {
-  background: #fff;
-  border: 1px solid #efebe9;
-  border-radius: 12px;
-  padding: 20px;
-  margin: 20px 0;
-}
-.admin-form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-@media (max-width: 600px) {
-  .admin-form-grid { grid-template-columns: 1fr; }
-}
-.admin-label {
-  display: block;
-  font-size: 13px;
-  font-weight: bold;
-  color: #8d6e63;
-  margin-bottom: 4px;
-}
-.option-group-editor {
-  background: #faf7f5;
-  border: 1px solid #e8e0db;
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 10px;
-}
-.btn-add-option {
-  background: #efebe9;
-  color: #5d4037;
-  border: 1px solid #d7ccc8;
-  border-radius: 8px;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn-add-option:hover { background: #d7ccc8; }
-.btn-add-value {
-  background: none;
-  color: #8d6e63;
-  border: 1px dashed #d7ccc8;
-  border-radius: 6px;
-  padding: 3px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  margin-top: 4px;
-  margin-left: 12px;
-}
-.btn-add-value:hover { background: #efebe9; }
-.btn-remove {
-  width: 26px;
-  height: 26px;
-  background: #ffebee;
-  color: #e57373;
-  border: none;
-  border-radius: 50%;
-  font-size: 12px;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.btn-remove:hover { background: #e57373; color: white; }
 
-/* 加價欄位樣式 */
-.extra-price-box {
-  display: flex;
-  align-items: center;
-  border: 1px solid #d7ccc8;
-  border-radius: 8px;
-  overflow: hidden;
-  width: 90px;
-  flex-shrink: 0;
-}
-.extra-price-prefix {
-  background: #f5f0ee;
-  color: #8d6e63;
-  font-size: 12px;
-  font-weight: bold;
-  padding: 0 6px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  border-right: 1px solid #d7ccc8;
-}
-.extra-price-input {
-  border: none !important;
-  border-radius: 0 !important;
-  width: 100%;
-  padding: 8px 6px !important;
-  margin: 0 !important;
-}
-.extra-price-input:focus {
-  outline: none;
-}
-
-.img-upload-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-.img-preview {
-  width: 70px;
-  height: 70px;
-  object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid #d7ccc8;
-}
-.img-placeholder {
-  width: 70px;
-  height: 70px;
-  background: #f5f5f5;
-  border-radius: 8px;
-  border: 1px dashed #d7ccc8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: #bbb;
-}
-.btn-upload {
-  background: #efebe9;
-  color: #5d4037;
-  border: 1px solid #d7ccc8;
-  border-radius: 8px;
-  padding: 6px 14px;
-  font-size: 13px;
-  font-weight: bold;
-  cursor: pointer;
-  transition: 0.2s;
-}
-.btn-upload:hover { background: #d7ccc8; }
-.btn-upload.uploading { opacity: 0.6; cursor: not-allowed; }
-
-.admin-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #d7ccc8;
-  border-radius: 8px;
-  font-size: 14px;
-  font-family: inherit;
-  box-sizing: border-box;
-  margin-bottom: 4px;
-}
-.admin-input:focus {
-  outline: none;
-  border-color: #5d4037;
-}
 </style>
 
 <style>
@@ -617,5 +479,6 @@ body {
   background-attachment: fixed;
   background-size: 300px;
 }
+input, textarea, select { font-size: 16px !important; }
 .spacer { height: 100px; display: flex; align-items: center; justify-content: center; color: #8d6e63; font-size: 14px; }
 </style>

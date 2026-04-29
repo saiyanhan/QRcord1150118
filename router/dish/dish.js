@@ -60,9 +60,9 @@ router.post('/upload-image', auth, async (ctx) => {
     }
 });
 
-// 新增餐點
+// ✅ 新增餐點（加上 options 欄位）
 router.post('/upload-dish', auth, async (ctx) => {
-    const { name, price, category_id, unit, note, image_url } = ctx.request.body;
+    const { name, price, category_id, unit, note, image_url, options } = ctx.request.body;
     const merchant_id = ctx.state.user.id;
 
     if (!name || !price || !category_id) {
@@ -78,7 +78,8 @@ router.post('/upload-dish', auth, async (ctx) => {
             unit: unit || '份',
             note: note || '',
             image_url: image_url || '',
-            merchant_id
+            merchant_id,
+            options: options || []   // ✅ 存入 options
         }])
         .select();
 
@@ -86,9 +87,9 @@ router.post('/upload-dish', auth, async (ctx) => {
     new result(ctx, '餐點新增成功', 200, data).answer();
 });
 
-// 更新餐點
+// ✅ 更新餐點（加上 options 欄位）
 router.post('/update-dish', auth, async (ctx) => {
-    const { id, name, price, category_id, unit, note, image_url } = ctx.request.body;
+    const { id, name, price, category_id, unit, note, image_url, options } = ctx.request.body;
     const merchant_id = ctx.state.user.id;
 
     if (!id) {
@@ -103,7 +104,8 @@ router.post('/update-dish', auth, async (ctx) => {
             category_id,
             unit,
             note,
-            image_url
+            image_url,
+            options: options || []   // ✅ 更新 options
         })
         .eq('id', id)
         .eq('merchant_id', merchant_id)
@@ -148,13 +150,8 @@ router.get('/get-dishes', auth, async (ctx) => {
 // 🔓 顧客點餐 API（不需登入）
 // ==========================================
 
-/**
- * @route   GET /api/product/public-dishes
- * @desc    顧客用菜單（指定顯示特定的測試商家資料）
- */
 router.get('/public-dishes', async (ctx) => {
     try {
-        // 直接指定你上傳資料所屬的商家 ID
         const target_merchant_id = '26597e0a-7153-42b0-a5c0-c2e33be38b7d';
 
         const { data, error } = await supabase
@@ -163,12 +160,11 @@ router.get('/public-dishes', async (ctx) => {
                 *,
                 categories ( name )
             `)
-            .eq('merchant_id', target_merchant_id) // 鎖定該商家
+            .eq('merchant_id', target_merchant_id)
             .order('created_at', { ascending: false });
 
         if (error) throw error;
 
-        // 使用你的 result.js 封裝格式回傳
         new result(ctx, 'ok', 200, { list: data || [] }).answer();
         
     } catch (err) {
