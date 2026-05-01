@@ -8,6 +8,17 @@ import { useAdmin } from './js/useAdmin.js'
 // --- 頁面切換 ---
 const currentView = ref('menu') // 'menu' 或 'admin'
 
+// --- 分類內嵌新增表單 ---
+const expandedCategoryId = ref(null)
+const toggleAddForm = (categoryId) => {
+  if (expandedCategoryId.value === categoryId) {
+    expandedCategoryId.value = null
+  } else {
+    expandedCategoryId.value = categoryId
+    newDish.value = { name: '', price: '', category_id: categoryId, note: '', image_url: '', options: [] }
+  }
+}
+
 // 登入彈窗
 const isLoginModalOpen = ref(false)
 const loginEmail = ref('')
@@ -68,7 +79,10 @@ const handleImageUpload = (e, targetDish = null) => {
 }
 
 const handleAdd = async () => {
-  await addDish(() => fetchMenu())
+  await addDish(() => {
+    fetchMenu()
+    expandedCategoryId.value = null
+  })
 }
 
 const handleUpdate = async (dish) => {
@@ -179,8 +193,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       </nav>
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
-        
-
         <!-- 新增餐點表單 -->
         <div class="admin-add-form">
           <h3 style="color: #5d4037; margin-bottom: 16px;">✚ 新增餐點</h3>
@@ -258,13 +270,76 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
           <button @click="handleAdd" class="btn-confirm" style="margin-top: 14px; max-width: 160px;">新增餐點</button>
         </div>
+        
 
         <!-- 現有餐點列表 -->
         <div v-for="group in menuData" 
     :key="group.name" 
     :id="'cat-' + group.name" 
     class="menu-group">
-          <h3 class="category-title">{{ group.name }}</h3>
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
+            <h3 class="category-title" style="margin: 0;">{{ group.name }}</h3>
+            <button
+              @click="toggleAddForm(group.dishes[0]?.category_id || group.name)"
+              class="btn-add-option"
+              :style="expandedCategoryId === (group.dishes[0]?.category_id || group.name) ? 'background:#e57373;' : ''"
+            >
+              {{ expandedCategoryId === (group.dishes[0]?.category_id || group.name) ? '✕ 收起' : '＋ 新增餐點' }}
+            </button>
+          </div>
+
+          <!-- 分類內嵌新增表單 -->
+          <div v-if="expandedCategoryId === (group.dishes[0]?.category_id || group.name)" class="admin-add-form" style="margin-bottom: 16px;">
+            <div class="admin-form-grid">
+              <div>
+                <label class="admin-label">餐點名稱 *</label>
+                <input v-model="newDish.name" class="admin-input" placeholder="例：日式唐揚雞" />
+              </div>
+              <div>
+                <label class="admin-label">價格 *</label>
+                <input type="number" v-model="newDish.price" class="admin-input" placeholder="例：180" />
+              </div>
+              <div>
+                <label class="admin-label">圖片</label>
+                <div class="img-upload-box">
+                  <img v-if="newDish.image_url" :src="newDish.image_url" class="img-preview" />
+                  <div v-else class="img-placeholder">尚未上傳</div>
+                  <label class="btn-upload" :class="{ uploading: isUploading }">
+                    {{ isUploading ? '上傳中...' : '選擇圖片' }}
+                    <input type="file" accept="image/*" @change="handleImageUpload" style="display:none;" />
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <label class="admin-label">備註（選填）</label>
+              <textarea v-model="newDish.note" class="admin-input" placeholder="例：招牌料理，每日現做" style="height:60px; resize:none;"></textarea>
+            </div>
+            <div style="margin-top: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <label class="admin-label" style="margin:0;">客製化選項（選填）</label>
+                <button @click="addOptionGroup(newDish.options)" class="btn-add-option">＋ 新增選項群組</button>
+              </div>
+              <div v-for="(optGroup, gIdx) in newDish.options" :key="gIdx" class="option-group-editor">
+                <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+                  <input v-model="optGroup.title" class="admin-input" placeholder="選項名稱（例：客製化）" style="margin:0; flex:1;" />
+                  <button @click="removeOptionGroup(newDish.options, gIdx)" class="btn-remove">✕</button>
+                </div>
+                <div v-for="(val, vIdx) in optGroup.values" :key="vIdx"
+                  style="display:flex; gap:8px; align-items:center; margin-bottom:6px; padding-left:12px;">
+                  <input v-model="optGroup.values[vIdx].label" class="admin-input" placeholder="選項值（例：加蛋）" style="margin:0; flex:1;" />
+                  <div class="extra-price-box">
+                    <span class="extra-price-prefix">+$</span>
+                    <input type="number" v-model.number="optGroup.values[vIdx].extraPrice" class="admin-input extra-price-input" placeholder="0" min="0" />
+                  </div>
+                  <button @click="removeOptionValue(optGroup, vIdx)" class="btn-remove">✕</button>
+                </div>
+                <button @click="addOptionValue(optGroup)" class="btn-add-value">＋ 新增選項值</button>
+              </div>
+            </div>
+            <button @click="handleAdd" class="btn-confirm" style="margin-top:14px; max-width:160px;">新增餐點</button>
+          </div>
+
           <div class="dishes-grid">
             <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
               <div class="dish-detail" style="width: 100%;">
