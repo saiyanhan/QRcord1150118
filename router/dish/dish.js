@@ -138,7 +138,7 @@ router.get('/get-dishes', auth, async (ctx) => {
         .from('dishes')
         .select(`*, categories ( name )`)
         .eq('merchant_id', merchant_id)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: true });
 
     if (error) ctx.throw(500, error.message);
 
@@ -161,7 +161,7 @@ router.get('/public-dishes', async (ctx) => {
                 categories ( name )
             `)
             .eq('merchant_id', target_merchant_id)
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: true });
 
         if (error) throw error;
 

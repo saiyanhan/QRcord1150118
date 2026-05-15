@@ -21,28 +21,35 @@ export function useMenu() {
   const activeCategory = ref('')
 
   const fetchMenu = async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/api/product/public-dishes`)
-      const list = res.data.data?.list || res.data.list || []
-      const groups = {}
+  try {
+    const res = await axios.get(`${API_BASE}/api/product/public-dishes`)
+    const list = res.data.data?.list || res.data.list || []
+    const groups = {}
 
-      list.forEach(item => {
-        // ✅ 每道菜撈回來後，統一轉換 options 格式
-        item.options = normalizeOptions(item.options)
+    list.forEach(item => {
+      item.options = normalizeOptions(item.options)
+      const catName = item.categories?.name || item.category || '未分類'
 
-        const catName = item.categories?.name || item.category || '未分類'
-        if (!groups[catName]) {
-          groups[catName] = { name: catName, dishes: [] }
-        }
-        groups[catName].dishes.push(item)
-      })
+      if (!groups[catName]) {
+        groups[catName] = { name: catName, dishes: [], _firstCreatedAt: item.created_at }
+      }
+      // 記錄這個分類最早的餐點時間
+      if (item.created_at < groups[catName]._firstCreatedAt) {
+        groups[catName]._firstCreatedAt = item.created_at
+      }
+      groups[catName].dishes.push(item)
+    })
 
-      menuData.value = Object.values(groups)
-      if (menuData.value.length > 0) activeCategory.value = menuData.value[0].name
-    } catch (err) {
-      console.error('抓取失敗:', err)
-    }
+    // 用分類最早的餐點時間排序，順序就不會因新增而跑掉
+    menuData.value = Object.values(groups).sort((a, b) =>
+      new Date(a._firstCreatedAt) - new Date(b._firstCreatedAt)
+    )
+
+    if (menuData.value.length > 0) activeCategory.value = menuData.value[0].name
+  } catch (err) {
+    console.error('抓取失敗:', err)
   }
+}
 
   const scrollToCategory = (name) => {
     activeCategory.value = name

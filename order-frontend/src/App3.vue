@@ -277,7 +277,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
     :key="group.name" 
     :id="'cat-' + group.name" 
     class="menu-group">
-          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;">
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;margin-top: 40px;">
             <h3 class="category-title" style="margin: 0;">{{ group.name }}</h3>
             <button
               @click="toggleAddForm(group.dishes[0]?.category_id || group.name)"
