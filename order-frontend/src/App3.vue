@@ -85,8 +85,17 @@ const handleAdd = async () => {
   })
 }
 
+// --- 未儲存變更追蹤 ---
+const modifiedDishIds = ref(new Set())
+
+const markDirty = (dishId) => {
+  modifiedDishIds.value = new Set(modifiedDishIds.value.add(dishId))
+}
+
 const handleUpdate = async (dish) => {
   await updateDish(dish)
+  modifiedDishIds.value.delete(dish.id)
+  modifiedDishIds.value = new Set(modifiedDishIds.value)
 }
 
 const handleDelete = async (dishId) => {
@@ -351,12 +360,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                     <input type="file" accept="image/*" @change="(e) => handleImageUpload(e, dish)" style="display:none;" />
                   </label>
                 </div>
-                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" />
+                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" @input="markDirty(dish.id)" />
                 <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
                   <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
-                  <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" />
+                  <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" @input="markDirty(dish.id)" />
                 </div>
-                <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;"></textarea>
+                <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;" @input="markDirty(dish.id)"></textarea>
 
                 <!-- 現有餐點的客製化選項編輯 -->
                 <div style="margin-top: 12px;">
@@ -366,7 +375,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                   </div>
                   <div v-for="(group, gIdx) in (dish.options || [])" :key="gIdx" class="option-group-editor">
                     <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
-                      <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" />
+                      <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" @input="markDirty(dish.id)" />
                       <button @click="removeOptionGroup(dish.options, gIdx)" class="btn-remove">✕</button>
                     </div>
                     <div
@@ -379,6 +388,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                         class="admin-input"
                         placeholder="選項值（例：加蛋）"
                         style="margin: 0; flex: 1;"
+                        @input="markDirty(dish.id)"
                       />
                       <!-- 加價金額 -->
                       <div class="extra-price-box">
@@ -389,6 +399,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                           class="admin-input extra-price-input"
                           placeholder="0"
                           min="0"
+                          @input="markDirty(dish.id)"
                         />
                       </div>
                       <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
@@ -398,7 +409,18 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 </div>
 
                 <div style="display: flex; gap: 10px; margin-top: 10px;">
-                  <button @click="handleUpdate(dish)" class="btn-confirm" style="flex: 1; padding: 8px;">儲存</button>
+                  <button
+                    @click="handleUpdate(dish)"
+                    class="btn-confirm"
+                    :style="{
+                      flex: '1',
+                      padding: '8px',
+                      background: modifiedDishIds.has(dish.id) ? '#e65100' : '#5d4037',
+                      transition: 'background 0.3s'
+                    }"
+                  >
+                    {{ modifiedDishIds.has(dish.id) ? '⚠️ 未儲存，點我存檔！' : '儲存' }}
+                  </button>
                   <button @click="handleDelete(dish.id)" style="background: #e57373; color: white; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: bold;">刪除</button>
                 </div>
               </div>
