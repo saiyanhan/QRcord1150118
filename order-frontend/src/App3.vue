@@ -47,7 +47,7 @@ const handleLogin = async () => {
       localStorage.setItem('nya_token', res.data.data.token)
       closeLoginModal()
       currentView.value = 'admin'
-      fetchMenu()
+      fetchMenu().then(() => snapshotDishes())
       fetchCategories()
     }
   } catch (err) {
@@ -80,20 +80,58 @@ const handleImageUpload = (e, targetDish = null) => {
 
 const handleAdd = async () => {
   await addDish(() => {
-    fetchMenu()
+    fetchMenu().then(() => snapshotDishes())
     expandedCategoryId.value = null
   })
 }
 
 // --- 未儲存變更追蹤 ---
 const modifiedDishIds = ref(new Set())
+const dishSnapshots = ref({}) // 原始快照：{ [dish.id]: { name, price, note, options } }
 
-const markDirty = (dishId) => {
-  modifiedDishIds.value = new Set(modifiedDishIds.value.add(dishId))
+// 每次 fetchMenu 後呼叫，存下原始快照
+const snapshotDishes = () => {
+  const snapshots = {}
+  menuData.value.forEach(group => {
+    group.dishes.forEach(dish => {
+      snapshots[dish.id] = JSON.stringify({
+        name: dish.name,
+        price: dish.price,
+        note: dish.note,
+        options: dish.options
+      })
+    })
+  })
+  dishSnapshots.value = snapshots
+}
+
+// 每次 input 時比對快照，相同就移除標記，不同就加入
+const checkDirty = (dish) => {
+  const current = JSON.stringify({
+    name: dish.name,
+    price: dish.price,
+    note: dish.note,
+    options: dish.options
+  })
+  const original = dishSnapshots.value[dish.id]
+  const newSet = new Set(modifiedDishIds.value)
+  if (current === original) {
+    newSet.delete(dish.id)
+  } else {
+    newSet.add(dish.id)
+  }
+  modifiedDishIds.value = newSet
 }
 
 const handleUpdate = async (dish) => {
   await updateDish(dish)
+  // 儲存成功後更新快照，清除標記
+  dishSnapshots.value[dish.id] = JSON.stringify({
+    name: dish.name,
+    price: dish.price,
+    note: dish.note,
+    options: dish.options
+  })
   modifiedDishIds.value.delete(dish.id)
   modifiedDishIds.value = new Set(modifiedDishIds.value)
 }
@@ -360,12 +398,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                     <input type="file" accept="image/*" @change="(e) => handleImageUpload(e, dish)" style="display:none;" />
                   </label>
                 </div>
-                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" @input="markDirty(dish.id)" />
+                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" @input="checkDirty(dish)" />
                 <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
                   <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
-                  <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" @input="markDirty(dish.id)" />
+                  <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" @input="checkDirty(dish)" />
                 </div>
-                <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;" @input="markDirty(dish.id)"></textarea>
+                <textarea v-model="dish.note" class="admin-input" placeholder="餐點備註" style="height: 60px; resize: none;" @input="checkDirty(dish)"></textarea>
 
                 <!-- 現有餐點的客製化選項編輯 -->
                 <div style="margin-top: 12px;">
@@ -375,7 +413,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                   </div>
                   <div v-for="(group, gIdx) in (dish.options || [])" :key="gIdx" class="option-group-editor">
                     <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
-                      <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" @input="markDirty(dish.id)" />
+                      <input v-model="group.title" class="admin-input" placeholder="選項名稱" style="margin: 0; flex: 1;" @input="checkDirty(dish)" />
                       <button @click="removeOptionGroup(dish.options, gIdx)" class="btn-remove">✕</button>
                     </div>
                     <div
@@ -388,7 +426,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                         class="admin-input"
                         placeholder="選項值（例：加蛋）"
                         style="margin: 0; flex: 1;"
-                        @input="markDirty(dish.id)"
+                        @input="checkDirty(dish)"
                       />
                       <!-- 加價金額 -->
                       <div class="extra-price-box">
@@ -399,7 +437,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                           class="admin-input extra-price-input"
                           placeholder="0"
                           min="0"
-                          @input="markDirty(dish.id)"
+                          @input="checkDirty(dish)"
                         />
                       </div>
                       <button @click="removeOptionValue(group, vIdx)" class="btn-remove">✕</button>
