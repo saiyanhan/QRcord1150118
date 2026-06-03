@@ -69,17 +69,27 @@ router.post('/upload-dish', auth, async (ctx) => {
         return new result(ctx, '請填寫必要欄位', 400).answer();
     }
 
+    // 查詢分類名稱
+    const { data: catData, error: catError } = await supabase
+        .from('categories')
+        .select('name')
+        .eq('id', category_id)
+        .single();
+
+    if (catError) return new result(ctx, '找不到對應分類', 400).answer();
+
     const { data, error } = await supabase
         .from('dishes')
         .insert([{
             name,
             price: Number(price),
             category_id,
+            category: catData.name,   // ✅ 同步寫入 category 文字欄
             unit: unit || '份',
             note: note || '',
             image_url: image_url || '',
             merchant_id,
-            options: options || []   // ✅ 存入 options
+            options: options || []
         }])
         .select();
 
@@ -96,16 +106,28 @@ router.post('/update-dish', auth, async (ctx) => {
         return new result(ctx, '缺少餐點 ID', 400).answer();
     }
 
+    // 如果有傳 category_id，就查名稱一起更新
+    let categoryName = undefined;
+    if (category_id) {
+        const { data: catData, error: catError } = await supabase
+            .from('categories')
+            .select('name')
+            .eq('id', category_id)
+            .single();
+        if (!catError) categoryName = catData.name;
+    }
+
     const { data, error } = await supabase
         .from('dishes')
         .update({
             name,
             price: price ? Number(price) : undefined,
             category_id,
+            category: categoryName,   // ✅ 同步更新 category 文字欄
             unit,
             note,
             image_url,
-            options: options || []   // ✅ 更新 options
+            options: options || []
         })
         .eq('id', id)
         .eq('merchant_id', merchant_id)
@@ -113,7 +135,7 @@ router.post('/update-dish', auth, async (ctx) => {
 
     if (error) return new result(ctx, error.message, 400).answer();
     new result(ctx, '餐點更新成功', 200, data).answer();
-});
+});     
 
 // 刪除餐點
 router.post('/delete-dish', auth, async (ctx) => {
