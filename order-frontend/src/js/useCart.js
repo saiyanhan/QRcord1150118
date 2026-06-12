@@ -31,7 +31,7 @@ export function useCart() {
     // 初始值改為存整個 { label, extraPrice } 物件
     const initial = {}
     if (dish.options && Array.isArray(dish.options)) {
-      dish.options.forEach(opt => { initial[opt.title] = opt.values[0] })
+      dish.options.forEach(opt => { initial[opt.title] = null})
     }
     tempSelections.value = initial
     isModalOpen.value = true

@@ -521,7 +521,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 <button
                   v-for="val in group.values" :key="val.label"
                   :class="['option-btn', { active: tempSelections[group.title]?.label === val.label }]"
-                  @click="tempSelections[group.title] = val"
+                  @click="tempSelections[group.title] = tempSelections[group.title]?.label === val.label ? null : val"
                 >
                   <!-- 有加價就顯示 +$金額，否則只顯示名稱 -->
                   {{ val.label }}{{ val.extraPrice > 0 ? ` +$${val.extraPrice}` : '' }}
