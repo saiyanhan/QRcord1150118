@@ -29,21 +29,18 @@ export function useMenu() {
     list.forEach(item => {
       item.options = normalizeOptions(item.options)
       const catName = item.categories?.name || item.category || '未分類'
+      // 分類的自訂排序值，沒有的話（例如未分類）排到最後
+      const catSortOrder = item.categories?.sort_order ?? 999999
 
       if (!groups[catName]) {
-        groups[catName] = { name: catName, dishes: [], _firstCreatedAt: item.created_at }
+        groups[catName] = { name: catName, dishes: [], sortOrder: catSortOrder }
       }
-      // 記錄這個分類最早的餐點時間
-      if (item.created_at < groups[catName]._firstCreatedAt) {
-        groups[catName]._firstCreatedAt = item.created_at
-      }
+      // 餐點本身已由後端依 sort_order 排序，這裡直接 push 即可
       groups[catName].dishes.push(item)
     })
 
-    // 用分類最早的餐點時間排序，順序就不會因新增而跑掉
-    menuData.value = Object.values(groups).sort((a, b) =>
-      new Date(a._firstCreatedAt) - new Date(b._firstCreatedAt)
-    )
+    // 依分類的自訂順序排序（拖曳排序後會反映在這裡）
+    menuData.value = Object.values(groups).sort((a, b) => a.sortOrder - b.sortOrder)
 
     if (menuData.value.length > 0) activeCategory.value = menuData.value[0].name
   } catch (err) {

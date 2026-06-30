@@ -13,9 +13,19 @@ router.post('/add', auth, async (ctx) => {
 
     if (!name) return new result(ctx, '請輸入類目名稱', 400).answer();
 
+    // 新類目排在最後面：先抓目前最大 sort_order
+    const { data: existing } = await supabase
+        .from('categories')
+        .select('sort_order')
+        .eq('merchant_id', merchant_id)
+        .order('sort_order', { ascending: false })
+        .limit(1);
+
+    const nextOrder = existing && existing.length > 0 ? (existing[0].sort_order ?? 0) + 1 : 0;
+
     const { data, error } = await supabase
         .from('categories')
-        .insert([{ name, merchant_id }])
+        .insert([{ name, merchant_id, sort_order: nextOrder }])
         .select();
 
     if (error) throw error;
@@ -24,7 +34,7 @@ router.post('/add', auth, async (ctx) => {
 
 /**
  * @route   GET /api/category/list
- * @desc    獲取該商家的所有類目
+ * @desc    獲取該商家的所有類目（依自訂排序）
  */
 router.get('/list', auth, async (ctx) => {
     const merchant_id = ctx.state.user.id;
@@ -33,10 +43,39 @@ router.get('/list', auth, async (ctx) => {
         .from('categories')
         .select('*')
         .eq('merchant_id', merchant_id)
+        .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true });
 
     if (error) throw error;
     new result(ctx, '獲取類目成功', 200, data).answer();
+});
+
+/**
+ * @route   POST /api/category/reorder
+ * @desc    更新分類顯示順序
+ * @body    { order: [categoryId1, categoryId2, ...] } 依陣列順序設定 sort_order
+ */
+router.post('/reorder', auth, async (ctx) => {
+    const { order } = ctx.request.body;
+    const merchant_id = ctx.state.user.id;
+
+    if (!Array.isArray(order) || order.length === 0) {
+        return new result(ctx, '排序資料錯誤', 400).answer();
+    }
+
+    try {
+        const updates = order.map((id, index) =>
+            supabase
+                .from('categories')
+                .update({ sort_order: index })
+                .eq('id', id)
+                .eq('merchant_id', merchant_id)
+        );
+        await Promise.all(updates);
+        new result(ctx, '分類排序已更新', 200).answer();
+    } catch (err) {
+        new result(ctx, '排序更新失敗', 400).answer();
+    }
 });
 
 /**

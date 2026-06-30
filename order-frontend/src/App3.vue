@@ -71,7 +71,11 @@ const {
 } = useCart()
 
 // --- 管理後台 ---
-const { newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish, addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue } = useAdmin()
+const {
+  newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish,
+  addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue,
+  reorderCategories, reorderDishes
+} = useAdmin()
 
 const handleImageUpload = (e, targetDish = null) => {
   const file = e.target.files[0]
@@ -140,6 +144,75 @@ const handleDelete = async (dishId) => {
   await deleteDish(dishId, () => fetchMenu())
 }
 
+// --- 分類拖曳排序（管理後台 nav）---
+const draggedCatIndex = ref(null)
+const dragOverCatIndex = ref(null)
+
+const onCatDragStart = (index) => {
+  draggedCatIndex.value = index
+}
+const onCatDragEnter = (index) => {
+  dragOverCatIndex.value = index
+}
+const onCatDragEnd = () => {
+  draggedCatIndex.value = null
+  dragOverCatIndex.value = null
+}
+const onCatDrop = async (index) => {
+  if (draggedCatIndex.value === null || draggedCatIndex.value === index) {
+    onCatDragEnd()
+    return
+  }
+  const newData = [...menuData.value]
+  const [moved] = newData.splice(draggedCatIndex.value, 1)
+  newData.splice(index, 0, moved)
+  menuData.value = newData
+  onCatDragEnd()
+
+  // 取出新順序的分類 id（沒有餐點的分類不會出現在 menuData，暫不處理）
+  const orderIds = newData.map(g => g.dishes[0]?.category_id).filter(Boolean)
+  if (orderIds.length > 0) await reorderCategories(orderIds)
+}
+
+// --- 餐點拖曳排序（同分類內）---
+const draggedDish = ref({ groupIndex: null, dishIndex: null })
+const dragOverDish = ref({ groupIndex: null, dishIndex: null })
+
+const onDishDragStart = (groupIndex, dishIndex) => {
+  draggedDish.value = { groupIndex, dishIndex }
+}
+const onDishDragEnter = (groupIndex, dishIndex) => {
+  // 只在同分類內顯示插入提示
+  if (draggedDish.value.groupIndex === groupIndex) {
+    dragOverDish.value = { groupIndex, dishIndex }
+  }
+}
+const onDishDragEnd = () => {
+  draggedDish.value = { groupIndex: null, dishIndex: null }
+  dragOverDish.value = { groupIndex: null, dishIndex: null }
+}
+const onDishDrop = async (groupIndex, dishIndex) => {
+  // 限制：只能在同一分類內排序，跨分類拖曳直接忽略
+  if (draggedDish.value.groupIndex !== groupIndex || draggedDish.value.dishIndex === null) {
+    onDishDragEnd()
+    return
+  }
+  if (draggedDish.value.dishIndex === dishIndex) {
+    onDishDragEnd()
+    return
+  }
+
+  const group = menuData.value[groupIndex]
+  const dishes = [...group.dishes]
+  const [moved] = dishes.splice(draggedDish.value.dishIndex, 1)
+  dishes.splice(dishIndex, 0, moved)
+  group.dishes = dishes
+  onDishDragEnd()
+
+  const orderIds = dishes.map(d => d.id)
+  await reorderDishes(orderIds)
+}
+
 // --- 生命週期 ---
 onMounted(() => {
   fetchMenu()
@@ -159,7 +232,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <div class="header-flex">
         <a class="header-brand" href="#">
           <img src="/images/logo.png" alt="Logo" class="header-logo">
-          <span class="brand-text">喵子食堂0630</span>
+          <span class="brand-text">喵子食堂</span>
         </a>
         <nav class="header-menu">
           <ul class="header-nav">
@@ -227,19 +300,31 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
     <!-- 店家管理後台 -->
     <main v-else-if="currentView === 'admin'" class="main-content">
+      <!-- 管理後台 nav：可拖曳排序分類 -->
       <nav class="category-nav">
         <div class="container nav-scroll-wrapper">
           <button
-            v-for="group in menuData" :key="group.name"
-            :class="['nav-item', { active: activeCategory === group.name }]"
+            v-for="(group, index) in menuData" :key="group.name"
+            :class="['nav-item', 'nav-item-draggable', {
+              active: activeCategory === group.name,
+              'drag-over': dragOverCatIndex === index && draggedCatIndex !== index
+            }]"
+            draggable="true"
             @click="scrollToCategory(group.name)"
+            @dragstart="onCatDragStart(index)"
+            @dragenter.prevent="onCatDragEnter(index)"
+            @dragover.prevent
+            @drop="onCatDrop(index)"
+            @dragend="onCatDragEnd"
+            title="拖曳調整分類順序"
           >
-            {{ group.name }}
+            <span class="drag-dots">⠿</span>{{ group.name }}
           </button>
         </div>
       </nav>
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
+        <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
         <!-- 新增餐點表單 -->
         <div class="admin-add-form">
           <h3 style="color: #5d4037; margin-bottom: 16px;">✚ 新增餐點</h3>
@@ -320,7 +405,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         
 
         <!-- 現有餐點列表 -->
-        <div v-for="group in menuData" 
+        <div v-for="(group, groupIndex) in menuData" 
     :key="group.name" 
     :id="'cat-' + group.name" 
     class="menu-group">
@@ -388,8 +473,25 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           </div>
 
           <div class="dishes-grid">
-            <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
+            <div
+              v-for="(dish, dishIndex) in group.dishes" :key="dish.id"
+              class="dish-card"
+              :class="{ 'drag-over': dragOverDish.groupIndex === groupIndex && dragOverDish.dishIndex === dishIndex && draggedDish.dishIndex !== dishIndex }"
+              @dragenter.prevent="onDishDragEnter(groupIndex, dishIndex)"
+              @dragover.prevent
+              @drop="onDishDrop(groupIndex, dishIndex)"
+            >
               <div class="dish-detail" style="width: 100%;">
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                  <span
+                    class="dish-drag-handle"
+                    draggable="true"
+                    @dragstart="onDishDragStart(groupIndex, dishIndex)"
+                    @dragend="onDishDragEnd"
+                    title="拖曳調整此分類內的順序"
+                  >⠿</span>
+                  <span style="font-size:12px; color:#bcaaa4;">拖曳調整順序</span>
+                </div>
                 <div class="img-upload-box" style="margin-bottom: 8px;">
                   <img v-if="dish.image_url" :src="dish.image_url" class="img-preview" />
                   <div v-else class="img-placeholder">無圖片</div>
@@ -521,7 +623,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 <button
                   v-for="val in group.values" :key="val.label"
                   :class="['option-btn', { active: tempSelections[group.title]?.label === val.label }]"
-                  @click="tempSelections[group.title] = tempSelections[group.title]?.label === val.label ? null : val"
+                  @click="tempSelections[group.title] = val"
                 >
                   <!-- 有加價就顯示 +$金額，否則只顯示名稱 -->
                   {{ val.label }}{{ val.extraPrice > 0 ? ` +$${val.extraPrice}` : '' }}
@@ -601,7 +703,38 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 </template>
 
 <style scoped>
-
+.nav-item-draggable {
+  cursor: grab;
+}
+.nav-item-draggable:active {
+  cursor: grabbing;
+}
+.nav-item-draggable.drag-over {
+  outline: 2px dashed #5d4037;
+  outline-offset: 2px;
+}
+.drag-dots {
+  margin-right: 4px;
+  opacity: 0.6;
+  font-size: 12px;
+}
+.dish-drag-handle {
+  cursor: grab;
+  font-size: 18px;
+  color: #8d6e63;
+  background: #f5f0ee;
+  border: 1px solid #d7ccc8;
+  border-radius: 6px;
+  padding: 2px 8px;
+  user-select: none;
+}
+.dish-drag-handle:active {
+  cursor: grabbing;
+}
+.dish-card.drag-over {
+  outline: 2px dashed #5d4037;
+  outline-offset: -2px;
+}
 </style>
 
 <style>

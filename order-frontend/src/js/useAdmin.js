@@ -187,6 +187,32 @@ export function useAdmin() {
     }
   }
 
+  // ✅ 更新分類顯示順序（拖曳 nav 後呼叫）
+  // categoryIds：依新順序排列的分類 id 陣列
+  const reorderCategories = async (categoryIds) => {
+    try {
+      const token = localStorage.getItem('nya_token')
+      await axios.post(`${API_BASE}/api/category/reorder`, { order: categoryIds }, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+    } catch (err) {
+      alert('分類排序更新失敗，請重新整理後再試一次。')
+    }
+  }
+
+  // ✅ 更新同分類內餐點順序（拖曳餐點卡片後呼叫）
+  // dishIds：依新順序排列的餐點 id 陣列（同一分類內）
+  const reorderDishes = async (dishIds) => {
+    try {
+      const token = localStorage.getItem('nya_token')
+      await axios.post(`${API_BASE}/api/product/reorder-dish`, { order: dishIds }, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+    } catch (err) {
+      alert('餐點排序更新失敗，請重新整理後再試一次。')
+    }
+  }
+
   return {
     newDish,
     categoryList,
@@ -199,6 +225,8 @@ export function useAdmin() {
     addOptionGroup,
     removeOptionGroup,
     addOptionValue,
-    removeOptionValue
+    removeOptionValue,
+    reorderCategories,
+    reorderDishes
   }
 }

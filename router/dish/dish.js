@@ -60,7 +60,7 @@ router.post('/upload-image', auth, async (ctx) => {
     }
 });
 
-// ✅ 新增餐點（加上 options 欄位）
+// ✅ 新增餐點（加上 options 欄位，並排在該分類最後面）
 router.post('/upload-dish', auth, async (ctx) => {
     const { name, price, category_id, unit, note, image_url, options } = ctx.request.body;
     const merchant_id = ctx.state.user.id;
@@ -78,6 +78,16 @@ router.post('/upload-dish', auth, async (ctx) => {
 
     if (catError) return new result(ctx, '找不到對應分類', 400).answer();
 
+    // 新餐點排在該分類最後面：抓目前該分類最大 sort_order
+    const { data: existingDishes } = await supabase
+        .from('dishes')
+        .select('sort_order')
+        .eq('category_id', category_id)
+        .order('sort_order', { ascending: false })
+        .limit(1);
+
+    const nextOrder = existingDishes && existingDishes.length > 0 ? (existingDishes[0].sort_order ?? 0) + 1 : 0;
+
     const { data, error } = await supabase
         .from('dishes')
         .insert([{
@@ -89,7 +99,8 @@ router.post('/upload-dish', auth, async (ctx) => {
             note: note || '',
             image_url: image_url || '',
             merchant_id,
-            options: options || []
+            options: options || [],
+            sort_order: nextOrder
         }])
         .select();
 
@@ -137,6 +148,31 @@ router.post('/update-dish', auth, async (ctx) => {
     new result(ctx, '餐點更新成功', 200, data).answer();
 });     
 
+// ✅ 更新同分類內餐點的顯示順序
+// @body { order: [dishId1, dishId2, ...] } 依陣列順序設定 sort_order
+router.post('/reorder-dish', auth, async (ctx) => {
+    const { order } = ctx.request.body;
+    const merchant_id = ctx.state.user.id;
+
+    if (!Array.isArray(order) || order.length === 0) {
+        return new result(ctx, '排序資料錯誤', 400).answer();
+    }
+
+    try {
+        const updates = order.map((id, index) =>
+            supabase
+                .from('dishes')
+                .update({ sort_order: index })
+                .eq('id', id)
+                .eq('merchant_id', merchant_id)
+        );
+        await Promise.all(updates);
+        new result(ctx, '餐點排序已更新', 200).answer();
+    } catch (err) {
+        new result(ctx, '排序更新失敗', 400).answer();
+    }
+});
+
 // 刪除餐點
 router.post('/delete-dish', auth, async (ctx) => {
     const { id } = ctx.request.body;
@@ -152,14 +188,15 @@ router.post('/delete-dish', auth, async (ctx) => {
     new result(ctx, '餐點已刪除', 200).answer();
 });
 
-// 商家後台餐點列表
+// 商家後台餐點列表（依分類排序、分類內依餐點排序）
 router.get('/get-dishes', auth, async (ctx) => {
     const merchant_id = ctx.state.user.id;
 
     const { data, error } = await supabase
         .from('dishes')
-        .select(`*, categories ( name )`)
+        .select(`*, categories ( name, sort_order )`)
         .eq('merchant_id', merchant_id)
+        .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true });
 
     if (error) ctx.throw(500, error.message);
@@ -180,9 +217,10 @@ router.get('/public-dishes', async (ctx) => {
             .from('dishes')
             .select(`
                 *,
-                categories ( name )
+                categories ( name, sort_order )
             `)
             .eq('merchant_id', target_merchant_id)
+            .order('sort_order', { ascending: true })
             .order('created_at', { ascending: true });
 
         if (error) throw error;
