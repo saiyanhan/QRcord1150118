@@ -232,7 +232,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <div class="header-flex">
         <a class="header-brand" href="#">
           <img src="/images/logo.png" alt="Logo" class="header-logo">
-          <span class="brand-text">喵子食堂</span>
+          <span class="brand-text">喵子食堂0819</span>
         </a>
         <nav class="header-menu">
           <ul class="header-nav">
