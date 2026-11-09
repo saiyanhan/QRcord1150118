@@ -18,7 +18,7 @@ const router = new Router();
 
 // --- 中間件設定 ---
 
-// 1. 處理跨域
+//
 app.use(cors({
     origin: '*', 
     exposeHeaders: ['Authorization'],
