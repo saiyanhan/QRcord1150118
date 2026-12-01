@@ -1,12 +1,49 @@
 <script setup>
-import { onMounted, watch } from 'vue'
-import { ref } from 'vue'
+import { onMounted, watch, ref } from 'vue'
 import { useMenu } from './js/useMenu.js'
 import { useCart } from './js/useCart.js'
 import { useAdmin } from './js/useAdmin.js'
 
 // --- 頁面切換 ---
 const currentView = ref('menu') // 'menu' 或 'admin'
+
+// --- 橫幅公告／留言板狀態 ---
+const defaultShopInfo = {
+  title: '日式家庭料理・洋食',
+  messages: [
+    { id: 1, text: '/•᷅‎‎•᷄\\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\\୭', color: '#f0f0f0', size: 12 },
+    { id: 2, text: '/•᷅‎‎•᷄\\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\\୭', color: '#ffd54f', size: 12 },
+    { id: 3, text: '/•᷅‎‎•᷄\\୭06-2234949/•᷅‎‎•᷄\\୭', color: '#ffffff', size: 13 }
+  ]
+}
+
+const shopInfo = ref(
+  JSON.parse(localStorage.getItem('nya_shop_info')) || defaultShopInfo
+)
+const editShopInfo = ref(JSON.parse(JSON.stringify(shopInfo.value)))
+
+const addMessage = () => {
+  editShopInfo.value.messages.push({
+    id: Date.now(),
+    text: '',
+    color: '#ffffff',
+    size: 13
+  })
+}
+
+const removeMessage = (index) => {
+  if (editShopInfo.value.messages.length <= 1) {
+    alert('至少保留一則公告留言！')
+    return
+  }
+  editShopInfo.value.messages.splice(index, 1)
+}
+
+const saveShopInfo = () => {
+  shopInfo.value = JSON.parse(JSON.stringify(editShopInfo.value))
+  localStorage.setItem('nya_shop_info', JSON.stringify(shopInfo.value))
+  alert('橫幅公告留言板儲存成功！喵～ฅ^•ﻌ•^ฅ')
+}
 
 // --- 分類內嵌新增表單 ---
 const expandedCategoryId = ref(null)
@@ -47,6 +84,7 @@ const handleLogin = async () => {
       localStorage.setItem('nya_token', res.data.data.token)
       closeLoginModal()
       currentView.value = 'admin'
+      editShopInfo.value = JSON.parse(JSON.stringify(shopInfo.value))
       fetchMenu().then(() => snapshotDishes())
       fetchCategories()
     }
@@ -93,7 +131,6 @@ const handleAdd = async () => {
 const modifiedDishIds = ref(new Set())
 const dishSnapshots = ref({}) // 原始快照：{ [dish.id]: { name, price, note, options } }
 
-// 每次 fetchMenu 後呼叫，存下原始快照
 const snapshotDishes = () => {
   const snapshots = {}
   menuData.value.forEach(group => {
@@ -109,7 +146,6 @@ const snapshotDishes = () => {
   dishSnapshots.value = snapshots
 }
 
-// 每次 input 時比對快照，相同就移除標記，不同就加入
 const checkDirty = (dish) => {
   const current = JSON.stringify({
     name: dish.name,
@@ -129,7 +165,6 @@ const checkDirty = (dish) => {
 
 const handleUpdate = async (dish) => {
   await updateDish(dish)
-  // 儲存成功後更新快照，清除標記
   dishSnapshots.value[dish.id] = JSON.stringify({
     name: dish.name,
     price: dish.price,
@@ -169,7 +204,6 @@ const onCatDrop = async (index) => {
   menuData.value = newData
   onCatDragEnd()
 
-  // 取出新順序的分類 id（沒有餐點的分類不會出現在 menuData，暫不處理）
   const orderIds = newData.map(g => g.dishes[0]?.category_id).filter(Boolean)
   if (orderIds.length > 0) await reorderCategories(orderIds)
 }
@@ -182,7 +216,6 @@ const onDishDragStart = (groupIndex, dishIndex) => {
   draggedDish.value = { groupIndex, dishIndex }
 }
 const onDishDragEnter = (groupIndex, dishIndex) => {
-  // 只在同分類內顯示插入提示
   if (draggedDish.value.groupIndex === groupIndex) {
     dragOverDish.value = { groupIndex, dishIndex }
   }
@@ -192,7 +225,6 @@ const onDishDragEnd = () => {
   dragOverDish.value = { groupIndex: null, dishIndex: null }
 }
 const onDishDrop = async (groupIndex, dishIndex) => {
-  // 限制：只能在同一分類內排序，跨分類拖曳直接忽略
   if (draggedDish.value.groupIndex !== groupIndex || draggedDish.value.dishIndex === null) {
     onDishDragEnd()
     return
@@ -232,7 +264,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <div class="header-flex">
         <a class="header-brand" href="#">
           <img src="/images/logo.png" alt="Logo" class="header-logo">
-          <span class="brand-text">喵子食堂0819</span>
+          <span class="brand-text">喵子食堂1109</span>
         </a>
         <nav class="header-menu">
           <ul class="header-nav">
@@ -252,10 +284,15 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <section class="shop-banner">
         <div class="banner-overlay">
           <div class="banner-info">
-            <h1 class="shop-title">日式家庭料理・洋食</h1>
-            <p class="shop-desc">/•᷅‎‎•᷄\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\୭</p>
-            <p class="shop-desc">/•᷅‎‎•᷄\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\୭</p>
-            <p class="shop-desc">/•᷅‎‎•᷄\୭06-2234949/•᷅‎‎•᷄\୭</p>
+            <h1 class="shop-title">{{ shopInfo.title }}</h1>
+            <p
+              v-for="msg in shopInfo.messages"
+              :key="msg.id"
+              class="shop-desc"
+              :style="{ color: msg.color, fontSize: msg.size + 'px' }"
+            >
+              {{ msg.text }}
+            </p>
           </div>
         </div>
       </section>
@@ -300,6 +337,23 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
     <!-- 店家管理後台 -->
     <main v-else-if="currentView === 'admin'" class="main-content">
+      <!-- 後台橫幅即時預覽 -->
+      <section class="shop-banner">
+        <div class="banner-overlay">
+          <div class="banner-info">
+            <h1 class="shop-title">{{ editShopInfo.title || '（未設定標題）' }}</h1>
+            <p
+              v-for="msg in editShopInfo.messages"
+              :key="msg.id"
+              class="shop-desc"
+              :style="{ color: msg.color, fontSize: msg.size + 'px' }"
+            >
+              {{ msg.text || '（空白留言）' }}
+            </p>
+          </div>
+        </div>
+      </section>
+
       <!-- 管理後台 nav：可拖曳排序分類 -->
       <nav class="category-nav">
         <div class="container nav-scroll-wrapper">
@@ -322,9 +376,63 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           </button>
         </div>
       </nav>
+
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
         <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
+
+        <!-- 橫幅留言板設定表單 -->
+        <div class="admin-add-form">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h3 style="color: #5d4037; margin: 0;">🏮 頂部公告與留言板設定</h3>
+            <button type="button" @click="addMessage" class="btn-add-option">＋ 新增公告行</button>
+          </div>
+
+          <div style="margin-bottom: 14px;">
+            <label class="admin-label">主店名 / 主標題 *</label>
+            <input v-model="editShopInfo.title" class="admin-input" placeholder="例：日式家庭料理・洋食" />
+          </div>
+
+          <label class="admin-label">公告留言清單（可分別設定顏色與大小）</label>
+          <div
+            v-for="(msg, idx) in editShopInfo.messages"
+            :key="msg.id"
+            class="banner-msg-editor"
+          >
+            <!-- 留言文字 -->
+            <input
+              v-model="msg.text"
+              class="admin-input"
+              placeholder="輸入公告或營業資訊..."
+              style="margin: 0; flex: 1;"
+            />
+
+            <!-- 顏色選擇器 -->
+            <div class="banner-ctrl-box" title="調整字體顏色">
+              <span class="ctrl-label">色</span>
+              <input type="color" v-model="msg.color" class="color-picker-input" />
+            </div>
+
+            <!-- 字體大小調節 (px) -->
+            <div class="banner-ctrl-box" title="調整字體大小 (px)">
+              <span class="ctrl-label">字級</span>
+              <input
+                type="number"
+                v-model.number="msg.size"
+                class="admin-input size-input"
+                min="10"
+                max="28"
+              />
+              <span class="ctrl-unit">px</span>
+            </div>
+
+            <!-- 刪除此行 -->
+            <button type="button" @click="removeMessage(idx)" class="btn-remove">✕</button>
+          </div>
+
+          <button @click="saveShopInfo" class="btn-confirm" style="margin-top: 14px; max-width: 160px;">儲存橫幅設定</button>
+        </div>
+
         <!-- 新增餐點表單 -->
         <div class="admin-add-form">
           <h3 style="color: #5d4037; margin-bottom: 16px;">✚ 新增餐點</h3>
@@ -402,13 +510,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
           <button @click="handleAdd" class="btn-confirm" style="margin-top: 14px; max-width: 160px;">新增餐點</button>
         </div>
-        
 
         <!-- 現有餐點列表 -->
         <div v-for="(group, groupIndex) in menuData" 
-    :key="group.name" 
-    :id="'cat-' + group.name" 
-    class="menu-group">
+          :key="group.name" 
+          :id="'cat-' + group.name" 
+          class="menu-group">
           <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;margin-top: 40px;">
             <h3 class="category-title" style="margin: 0;">{{ group.name }}</h3>
             <button
@@ -625,7 +732,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                   :class="['option-btn', { active: tempSelections[group.title]?.label === val.label }]"
                   @click="tempSelections[group.title] = val"
                 >
-                  <!-- 有加價就顯示 +$金額，否則只顯示名稱 -->
                   {{ val.label }}{{ val.extraPrice > 0 ? ` +$${val.extraPrice}` : '' }}
                 </button>
               </div>
@@ -734,6 +840,59 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 .dish-card.drag-over {
   outline: 2px dashed #5d4037;
   outline-offset: -2px;
+}
+
+/* 留言板編輯器控制項樣式 */
+.banner-msg-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #faf7f5;
+  border: 1px solid #e8e0db;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.banner-ctrl-box {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #d7ccc8;
+  border-radius: 6px;
+  padding: 0 6px;
+  height: 36px;
+}
+.ctrl-label {
+  font-size: 11px;
+  color: #8d6e63;
+  margin-right: 4px;
+  font-weight: bold;
+}
+.ctrl-unit {
+  font-size: 11px;
+  color: #a1887f;
+  margin-left: 2px;
+}
+.color-picker-input {
+  border: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+}
+.size-input {
+  width: 48px !important;
+  height: 28px;
+  border: none !important;
+  padding: 2px !important;
+  text-align: center;
+  margin: 0 !important;
+}
+@media (max-width: 600px) {
+  .banner-msg-editor {
+    flex-wrap: wrap;
+  }
 }
 </style>
 
