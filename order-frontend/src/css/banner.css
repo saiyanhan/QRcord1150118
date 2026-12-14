@@ -2,26 +2,38 @@
   background-image: url('/images/banner.jpg');
   background-size: cover;
   background-position: center;
-  height: 180px;
+  min-height: 180px;       /* 改為最小高度，行數變多時會自動往下撐開 */
+  display: flex;           /* 讓裡面的 overlay 跟著撐滿高度 */
 }
+
 .banner-overlay {
-  background: rgba(0, 0, 0, 0.2);
-  height: 100%;
+  background: rgba(0, 0, 0, 0.25); /* 稍微加深一點遮罩，背景拉長時文字依然清晰 */
+  width: 100%;
+  min-height: 180px;
+  padding: 28px 16px;      /* 上下保留固定呼吸空間，新增行數就會等比例往下拉長 */
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+
 .banner-info {
   text-align: center;
+  width: 100%;
+  max-width: 800px;
 }
+
 .shop-title {
   color: #fff;
   font-size: 1.6rem;
   text-shadow: 0 2px 4px rgba(0,0,0,0.5);
-  margin-bottom: 10px;
+  margin: 0 0 10px 0;
 }
+
 .shop-desc {
   color: #f0f0f0;
   font-size: 12px;
-  margin: 3px 0;
+  line-height: 1.5;        /* 固定行高比例，每多一行增加的高度完全一致 */
+  margin: 4px 0;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
 }
