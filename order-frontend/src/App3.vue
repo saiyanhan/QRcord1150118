@@ -7,9 +7,10 @@ import { useAdmin } from './js/useAdmin.js'
 // --- 頁面切換 ---
 const currentView = ref('menu') // 'menu' 或 'admin'
 
-// --- 橫幅公告／留言板狀態 ---
+// --- 橫幅公告／留言板狀態（含自訂橫幅照片） ---
 const defaultShopInfo = {
   title: '日式家庭料理・洋食',
+  banner_url: '', // 自訂橫幅圖片網址，空值時使用預設 /images/banner.jpg
   messages: [
     { id: 1, text: '/•᷅‎‎•᷄\\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\\୭', color: '#f0f0f0', size: 12 },
     { id: 2, text: '/•᷅‎‎•᷄\\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\\୭', color: '#ffd54f', size: 12 },
@@ -42,7 +43,20 @@ const removeMessage = (index) => {
 const saveShopInfo = () => {
   shopInfo.value = JSON.parse(JSON.stringify(editShopInfo.value))
   localStorage.setItem('nya_shop_info', JSON.stringify(shopInfo.value))
-  alert('橫幅公告留言板儲存成功！喵～ฅ^•ﻌ•^ฅ')
+  alert('橫幅與公告留言板儲存成功！喵～ฅ^•ﻌ•^ฅ')
+}
+
+// 橫幅照片上傳處理
+const handleBannerImageUpload = async (e) => {
+  const file = e.target.files[0]
+  if (!file) return
+  
+  // 包裝一個臨時 target 物件給 useAdmin 的 uploadImage 寫入
+  const dummyTarget = { image_url: '' }
+  await uploadImage(file, dummyTarget)
+  if (dummyTarget.image_url) {
+    editShopInfo.value.banner_url = dummyTarget.image_url
+  }
 }
 
 // --- 分類內嵌新增表單 ---
@@ -279,19 +293,24 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       </div>
     </header>
 
-    <!-- 顧客點餐頁 -->
+   <!-- 顧客點餐頁 -->
     <main v-if="currentView === 'menu'" class="main-content">
-      <section class="shop-banner">
+      <section
+        class="shop-banner"
+        :style="{ backgroundImage: 'url(' + (shopInfo.banner_url || '/images/banner.jpg') + ')' }"
+      >
         <div class="banner-overlay">
           <div class="banner-info">
-            <h1 class="shop-title">{{ shopInfo.title }}</h1>
+            <h1 v-if="shopInfo.title?.trim()" class="shop-title">
+              {{ shopInfo.title }}
+            </h1>
             <p
               v-for="msg in shopInfo.messages"
               :key="msg.id"
               class="shop-desc"
               :style="{ color: msg.color, fontSize: msg.size + 'px' }"
             >
-              {{ msg.text }}
+              {{ msg.text?.trim() ? msg.text : '\u00A0' }}
             </p>
           </div>
         </div>
@@ -337,22 +356,28 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
     <!-- 店家管理後台 -->
     <main v-else-if="currentView === 'admin'" class="main-content">
-      <!-- 後台橫幅即時預覽 -->
-      <section class="shop-banner">
-        <div class="banner-overlay">
-          <div class="banner-info">
-            <h1 class="shop-title">{{ editShopInfo.title || '（未設定標題）' }}</h1>
-            <p
-              v-for="msg in editShopInfo.messages"
-              :key="msg.id"
-              class="shop-desc"
-              :style="{ color: msg.color, fontSize: msg.size + 'px' }"
-            >
-              {{ msg.text || '（空白留言）' }}
-            </p>
-          </div>
-        </div>
-      </section>
+      <!-- 後台橫幅即時預覽（支援自訂背景照片） -->
+<section
+  class="shop-banner"
+  :style="{ backgroundImage: 'url(' + (editShopInfo.banner_url || '/images/banner.jpg') + ')' }"
+>
+  <div class="banner-overlay">
+    <div class="banner-info">
+      <h1 v-if="editShopInfo.title?.trim()" class="shop-title">
+        {{ editShopInfo.title }}
+      </h1>
+      <!-- 同步改為無條件渲染，空白時用 '\u00A0' 撐高，且調整字級(px)也能即時控制空行高度 -->
+      <p
+        v-for="msg in editShopInfo.messages"
+        :key="msg.id"
+        class="shop-desc"
+        :style="{ color: msg.color, fontSize: msg.size + 'px' }"
+      >
+        {{ msg.text?.trim() ? msg.text : '\u00A0' }}
+      </p>
+    </div>
+  </div>
+</section>
 
       <!-- 管理後台 nav：可拖曳排序分類 -->
       <nav class="category-nav">
@@ -381,11 +406,36 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
         <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
 
-        <!-- 橫幅留言板設定表單 -->
+        <!-- 橫幅留言板與圖片設定表單 -->
         <div class="admin-add-form">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-            <h3 style="color: #5d4037; margin: 0;">🏮 頂部公告與留言板設定</h3>
+            <h3 style="color: #5d4037; margin: 0;">頂部公告與橫幅圖片設定</h3>
             <button type="button" @click="addMessage" class="btn-add-option">＋ 新增公告行</button>
+          </div>
+
+          <!-- 橫幅照片更換與預覽 -->
+          <div style="margin-bottom: 16px;">
+            <label class="admin-label">橫幅背景圖片</label>
+            <div class="banner-image-upload-box">
+              <div class="banner-img-preview-box">
+                <img :src="editShopInfo.banner_url || '/images/banner.jpg'" class="banner-img-preview" />
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <label class="btn-upload" :class="{ uploading: isUploading }">
+                  {{ isUploading ? '上傳中...' : '更換橫幅圖片' }}
+                  <input type="file" accept="image/*" @change="handleBannerImageUpload" style="display:none;" />
+                </label>
+                <button
+                  v-if="editShopInfo.banner_url"
+                  type="button"
+                  @click="editShopInfo.banner_url = ''"
+                  class="btn-reset-banner"
+                  title="恢復成系統預設橫幅"
+                >
+                  恢復預設圖片
+                </button>
+              </div>
+            </div>
           </div>
 
           <div style="margin-bottom: 14px;">
@@ -889,9 +939,54 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
   text-align: center;
   margin: 0 !important;
 }
+
+/* 橫幅照片上傳與預覽樣式 */
+.banner-image-upload-box {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: #faf7f5;
+  border: 1px solid #e8e0db;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.banner-img-preview-box {
+  width: 140px;
+  height: 60px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #d7ccc8;
+  background: #eee;
+  flex-shrink: 0;
+}
+.banner-img-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.btn-reset-banner {
+  background: #fff;
+  color: #8d6e63;
+  border: 1px solid #d7ccc8;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.btn-reset-banner:hover {
+  background: #ffebee;
+  color: #e57373;
+  border-color: #e57373;
+}
+
 @media (max-width: 600px) {
   .banner-msg-editor {
     flex-wrap: wrap;
+  }
+  .banner-image-upload-box {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 </style>
