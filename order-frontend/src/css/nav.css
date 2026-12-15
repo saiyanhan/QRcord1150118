@@ -3,3 +3,18 @@
 .nav-scroll-wrapper::-webkit-scrollbar { display: none; }
 .nav-item { background: #fff; border: 1px solid #d7ccc8; color: #8d6e63; padding: 6px 18px; border-radius: 20px; font-size: 14px; cursor: pointer; white-space: nowrap; transition: 0.2s; }
 .nav-item.active { background-color: #5d4037; color: #fff; border-color: #5d4037; font-weight: bold; }
+.nav-item-draggable {
+  cursor: grab;
+}
+.nav-item-draggable:active {
+  cursor: grabbing;
+}
+.nav-item-draggable.drag-over {
+  outline: 2px dashed #5d4037;
+  outline-offset: 2px;
+}
+.drag-dots {
+  margin-right: 4px;
+  opacity: 0.6;
+  font-size: 12px;
+}

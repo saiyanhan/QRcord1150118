@@ -3,61 +3,46 @@ import { onMounted, watch, ref } from 'vue'
 import { useMenu } from './js/useMenu.js'
 import { useCart } from './js/useCart.js'
 import { useAdmin } from './js/useAdmin.js'
+import { useBanner } from './js/useBanner.js'
+import { useHistory } from './js/useHistory.js'
 
 // --- 頁面切換 ---
 const currentView = ref('menu') // 'menu' 或 'admin'
 
-// --- 橫幅公告／留言板狀態（含自訂橫幅照片） ---
-const defaultShopInfo = {
-  title: '日式家庭料理・洋食',
-  banner_url: '', // 自訂橫幅圖片網址，空值時使用預設 /images/banner.jpg
-  messages: [
-    { id: 1, text: '/•᷅‎‎•᷄\\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\\୭', color: '#f0f0f0', size: 12 },
-    { id: 2, text: '/•᷅‎‎•᷄\\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\\୭', color: '#ffd54f', size: 12 },
-    { id: 3, text: '/•᷅‎‎•᷄\\୭06-2234949/•᷅‎‎•᷄\\୭', color: '#ffffff', size: 13 }
-  ]
-}
+// --- 菜單 ---
+const { menuData, activeCategory, fetchMenu, scrollToCategory } = useMenu()
 
-const shopInfo = ref(
-  JSON.parse(localStorage.getItem('nya_shop_info')) || defaultShopInfo
-)
-const editShopInfo = ref(JSON.parse(JSON.stringify(shopInfo.value)))
+// --- 購物車 ---
+const {
+  cart, isModalOpen, isCartModalOpen, selectedDish, orderQuantity, tempSelections,
+  totalAmount, cartCount,
+  addToCart, closeModal, openCartModal, closeCartModal, confirmOrder, removeFromCart, increaseQuantity, submitOrder, initCart
+} = useCart()
 
-const addMessage = () => {
-  editShopInfo.value.messages.push({
-    id: Date.now(),
-    text: '',
-    color: '#ffffff',
-    size: 13
-  })
-}
+// --- 管理後台 ---
+const {
+  newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish,
+  addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue,
+  reorderCategories, reorderDishes
+} = useAdmin()
 
-const removeMessage = (index) => {
-  if (editShopInfo.value.messages.length <= 1) {
-    alert('至少保留一則公告留言！')
-    return
-  }
-  editShopInfo.value.messages.splice(index, 1)
-}
+// --- 橫幅公告／留言板 ---
+const {
+  shopInfo, editShopInfo, resetEditShopInfo,
+  addMessage, removeMessage, saveShopInfo, handleBannerImageUpload
+} = useBanner(uploadImage)
 
-const saveShopInfo = () => {
-  shopInfo.value = JSON.parse(JSON.stringify(editShopInfo.value))
-  localStorage.setItem('nya_shop_info', JSON.stringify(shopInfo.value))
-  alert('橫幅與公告留言板儲存成功！喵～ฅ^•ﻌ•^ฅ')
-}
-
-// 橫幅照片上傳處理
-const handleBannerImageUpload = async (e) => {
-  const file = e.target.files[0]
-  if (!file) return
-  
-  // 包裝一個臨時 target 物件給 useAdmin 的 uploadImage 寫入
-  const dummyTarget = { image_url: '' }
-  await uploadImage(file, dummyTarget)
-  if (dummyTarget.image_url) {
-    editShopInfo.value.banner_url = dummyTarget.image_url
-  }
-}
+// --- 歷史紀錄（上一步 / 下一步 / 一鍵儲存） ---
+const {
+  modifiedDishIds, historyStack, historyIndex, hasUnsavedChanges, isSavingAll,
+  initHistory, recordHistory, checkDirty, undo, redo, saveAllChanges, markDishSaved
+} = useHistory({
+  currentView,
+  shopInfo,
+  editShopInfo,
+  menuData,
+  updateDish
+})
 
 // --- 分類內嵌新增表單 ---
 const expandedCategoryId = ref(null)
@@ -70,7 +55,7 @@ const toggleAddForm = (categoryId) => {
   }
 }
 
-// 登入彈窗
+// --- 登入彈窗 ---
 const isLoginModalOpen = ref(false)
 const loginEmail = ref('')
 const loginPassword = ref('')
@@ -98,8 +83,10 @@ const handleLogin = async () => {
       localStorage.setItem('nya_token', res.data.data.token)
       closeLoginModal()
       currentView.value = 'admin'
-      editShopInfo.value = JSON.parse(JSON.stringify(shopInfo.value))
-      fetchMenu().then(() => snapshotDishes())
+      resetEditShopInfo()
+      fetchMenu().then(() => {
+        initHistory()
+      })
       fetchCategories()
     }
   } catch (err) {
@@ -112,23 +99,7 @@ const handleLogout = () => {
   currentView.value = 'menu'
 }
 
-// --- 菜單 ---
-const { menuData, activeCategory, fetchMenu, scrollToCategory } = useMenu()
-
-// --- 購物車 ---
-const {
-  cart, isModalOpen, isCartModalOpen, selectedDish, orderQuantity, tempSelections,
-  totalAmount, cartCount,
-  addToCart, closeModal, openCartModal, closeCartModal, confirmOrder, removeFromCart, increaseQuantity, submitOrder, initCart
-} = useCart()
-
-// --- 管理後台 ---
-const {
-  newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish,
-  addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue,
-  reorderCategories, reorderDishes
-} = useAdmin()
-
+// --- 後台餐點操作轉接 ---
 const handleImageUpload = (e, targetDish = null) => {
   const file = e.target.files[0]
   if (file) uploadImage(file, targetDish)
@@ -136,61 +107,24 @@ const handleImageUpload = (e, targetDish = null) => {
 
 const handleAdd = async () => {
   await addDish(() => {
-    fetchMenu().then(() => snapshotDishes())
+    fetchMenu().then(() => {
+      initHistory()
+    })
     expandedCategoryId.value = null
   })
 }
 
-// --- 未儲存變更追蹤 ---
-const modifiedDishIds = ref(new Set())
-const dishSnapshots = ref({}) // 原始快照：{ [dish.id]: { name, price, note, options } }
-
-const snapshotDishes = () => {
-  const snapshots = {}
-  menuData.value.forEach(group => {
-    group.dishes.forEach(dish => {
-      snapshots[dish.id] = JSON.stringify({
-        name: dish.name,
-        price: dish.price,
-        note: dish.note,
-        options: dish.options
-      })
-    })
-  })
-  dishSnapshots.value = snapshots
-}
-
-const checkDirty = (dish) => {
-  const current = JSON.stringify({
-    name: dish.name,
-    price: dish.price,
-    note: dish.note,
-    options: dish.options
-  })
-  const original = dishSnapshots.value[dish.id]
-  const newSet = new Set(modifiedDishIds.value)
-  if (current === original) {
-    newSet.delete(dish.id)
-  } else {
-    newSet.add(dish.id)
-  }
-  modifiedDishIds.value = newSet
-}
-
 const handleUpdate = async (dish) => {
-  await updateDish(dish)
-  dishSnapshots.value[dish.id] = JSON.stringify({
-    name: dish.name,
-    price: dish.price,
-    note: dish.note,
-    options: dish.options
-  })
-  modifiedDishIds.value.delete(dish.id)
-  modifiedDishIds.value = new Set(modifiedDishIds.value)
+  const ok = await updateDish(dish)
+  if (ok) markDishSaved(dish)
 }
 
 const handleDelete = async (dishId) => {
-  await deleteDish(dishId, () => fetchMenu())
+  await deleteDish(dishId, () => {
+    fetchMenu().then(() => {
+      initHistory()
+    })
+  })
 }
 
 // --- 分類拖曳排序（管理後台 nav）---
@@ -217,6 +151,7 @@ const onCatDrop = async (index) => {
   newData.splice(index, 0, moved)
   menuData.value = newData
   onCatDragEnd()
+  recordHistory()
 
   const orderIds = newData.map(g => g.dishes[0]?.category_id).filter(Boolean)
   if (orderIds.length > 0) await reorderCategories(orderIds)
@@ -254,6 +189,7 @@ const onDishDrop = async (groupIndex, dishIndex) => {
   dishes.splice(dishIndex, 0, moved)
   group.dishes = dishes
   onDishDragEnd()
+  recordHistory()
 
   const orderIds = dishes.map(d => d.id)
   await reorderDishes(orderIds)
@@ -293,7 +229,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       </div>
     </header>
 
-   <!-- 顧客點餐頁 -->
+    <!-- 顧客點餐頁 -->
     <main v-if="currentView === 'menu'" class="main-content">
       <section
         class="shop-banner"
@@ -357,50 +293,96 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
     <!-- 店家管理後台 -->
     <main v-else-if="currentView === 'admin'" class="main-content">
       <!-- 後台橫幅即時預覽（支援自訂背景照片） -->
-<section
-  class="shop-banner"
-  :style="{ backgroundImage: 'url(' + (editShopInfo.banner_url || '/images/banner.jpg') + ')' }"
->
-  <div class="banner-overlay">
-    <div class="banner-info">
-      <h1 v-if="editShopInfo.title?.trim()" class="shop-title">
-        {{ editShopInfo.title }}
-      </h1>
-      <!-- 同步改為無條件渲染，空白時用 '\u00A0' 撐高，且調整字級(px)也能即時控制空行高度 -->
-      <p
-        v-for="msg in editShopInfo.messages"
-        :key="msg.id"
-        class="shop-desc"
-        :style="{ color: msg.color, fontSize: msg.size + 'px' }"
+      <section
+        class="shop-banner"
+        :style="{ backgroundImage: 'url(' + (editShopInfo.banner_url || '/images/banner.jpg') + ')' }"
       >
-        {{ msg.text?.trim() ? msg.text : '\u00A0' }}
-      </p>
-    </div>
-  </div>
-</section>
-
-      <!-- 管理後台 nav：可拖曳排序分類 -->
-      <nav class="category-nav">
-        <div class="container nav-scroll-wrapper">
-          <button
-            v-for="(group, index) in menuData" :key="group.name"
-            :class="['nav-item', 'nav-item-draggable', {
-              active: activeCategory === group.name,
-              'drag-over': dragOverCatIndex === index && draggedCatIndex !== index
-            }]"
-            draggable="true"
-            @click="scrollToCategory(group.name)"
-            @dragstart="onCatDragStart(index)"
-            @dragenter.prevent="onCatDragEnter(index)"
-            @dragover.prevent
-            @drop="onCatDrop(index)"
-            @dragend="onCatDragEnd"
-            title="拖曳調整分類順序"
-          >
-            <span class="drag-dots">⠿</span>{{ group.name }}
-          </button>
+        <div class="banner-overlay">
+          <div class="banner-info">
+            <h1 v-if="editShopInfo.title?.trim()" class="shop-title">
+              {{ editShopInfo.title }}
+            </h1>
+            <p
+              v-for="msg in editShopInfo.messages"
+              :key="msg.id"
+              class="shop-desc"
+              :style="{ color: msg.color, fontSize: msg.size + 'px' }"
+            >
+              {{ msg.text?.trim() ? msg.text : '\u00A0' }}
+            </p>
+          </div>
         </div>
-      </nav>
+      </section>
+
+      <!-- 統一吸頂容器：包含分類導覽列與操作工具列 -->
+      <div class="admin-sticky-header">
+        <!-- 管理後台 nav：可拖曳排序分類 -->
+        <nav class="category-nav" style="position: static;">
+          <div class="container nav-scroll-wrapper">
+            <button
+              v-for="(group, index) in menuData" :key="group.name"
+              :class="['nav-item', 'nav-item-draggable', {
+                active: activeCategory === group.name,
+                'drag-over': dragOverCatIndex === index && draggedCatIndex !== index
+              }]"
+              draggable="true"
+              @click="scrollToCategory(group.name)"
+              @dragstart="onCatDragStart(index)"
+              @dragenter.prevent="onCatDragEnter(index)"
+              @dragover.prevent
+              @drop="onCatDrop(index)"
+              @dragend="onCatDragEnd"
+              title="拖曳調整分類順序"
+            >
+              <span class="drag-dots">⠿</span>{{ group.name }}
+            </button>
+          </div>
+        </nav>
+
+        <!-- 後台編輯控制工具列 Nav（回到上一步 / 下一步 / 一鍵儲存） -->
+        <nav class="admin-action-nav">
+          <div class="container admin-action-wrapper">
+            <div class="history-btn-group">
+              <button
+                type="button"
+                class="btn-history"
+                :disabled="historyIndex <= 0"
+                @click="undo"
+                title="回到上一步"
+              >
+                ↶ 上一步
+              </button>
+              <button
+                type="button"
+                class="btn-history"
+                :disabled="historyIndex >= historyStack.length - 1"
+                @click="redo"
+                title="重做下一步"
+              >
+                ↷ 下一步
+              </button>
+            </div>
+
+            <div class="save-status-group">
+              <span v-if="hasUnsavedChanges" class="unsaved-hint">
+                ● 尚有未儲存變更
+              </span>
+              <span v-else class="saved-hint">
+                ✓ 所有變更已同步
+              </span>
+              <button
+                type="button"
+                class="btn-save-all"
+                :class="{ 'has-changes': hasUnsavedChanges }"
+                :disabled="!hasUnsavedChanges || isSavingAll"
+                @click="saveAllChanges"
+              >
+                {{ isSavingAll ? '儲存中...' : '💾 儲存全部變更' }}
+              </button>
+            </div>
+          </div>
+        </nav>
+      </div>
 
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
@@ -534,14 +516,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 v-for="(val, vIdx) in group.values" :key="vIdx"
                 style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px; padding-left: 12px;"
               >
-                <!-- 選項名稱 -->
                 <input
                   v-model="group.values[vIdx].label"
                   class="admin-input"
                   placeholder="選項值（例：加蛋）"
                   style="margin: 0; flex: 1;"
                 />
-                <!-- 加價金額 -->
                 <div class="extra-price-box">
                   <span class="extra-price-prefix">+$</span>
                   <input
@@ -679,7 +659,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                       v-for="(val, vIdx) in group.values" :key="vIdx"
                       style="display: flex; gap: 8px; align-items: center; margin-bottom: 4px; padding-left: 12px;"
                     >
-                      <!-- 選項名稱 -->
                       <input
                         v-model="group.values[vIdx].label"
                         class="admin-input"
@@ -687,7 +666,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                         style="margin: 0; flex: 1;"
                         @input="checkDirty(dish)"
                       />
-                      <!-- 加價金額 -->
                       <div class="extra-price-box">
                         <span class="extra-price-prefix">+$</span>
                         <input
@@ -857,139 +835,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
 
   </div>
 </template>
-
-<style scoped>
-.nav-item-draggable {
-  cursor: grab;
-}
-.nav-item-draggable:active {
-  cursor: grabbing;
-}
-.nav-item-draggable.drag-over {
-  outline: 2px dashed #5d4037;
-  outline-offset: 2px;
-}
-.drag-dots {
-  margin-right: 4px;
-  opacity: 0.6;
-  font-size: 12px;
-}
-.dish-drag-handle {
-  cursor: grab;
-  font-size: 18px;
-  color: #8d6e63;
-  background: #f5f0ee;
-  border: 1px solid #d7ccc8;
-  border-radius: 6px;
-  padding: 2px 8px;
-  user-select: none;
-}
-.dish-drag-handle:active {
-  cursor: grabbing;
-}
-.dish-card.drag-over {
-  outline: 2px dashed #5d4037;
-  outline-offset: -2px;
-}
-
-/* 留言板編輯器控制項樣式 */
-.banner-msg-editor {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #faf7f5;
-  border: 1px solid #e8e0db;
-  border-radius: 8px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
-}
-.banner-ctrl-box {
-  display: flex;
-  align-items: center;
-  background: #fff;
-  border: 1px solid #d7ccc8;
-  border-radius: 6px;
-  padding: 0 6px;
-  height: 36px;
-}
-.ctrl-label {
-  font-size: 11px;
-  color: #8d6e63;
-  margin-right: 4px;
-  font-weight: bold;
-}
-.ctrl-unit {
-  font-size: 11px;
-  color: #a1887f;
-  margin-left: 2px;
-}
-.color-picker-input {
-  border: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  cursor: pointer;
-  background: none;
-}
-.size-input {
-  width: 48px !important;
-  height: 28px;
-  border: none !important;
-  padding: 2px !important;
-  text-align: center;
-  margin: 0 !important;
-}
-
-/* 橫幅照片上傳與預覽樣式 */
-.banner-image-upload-box {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  background: #faf7f5;
-  border: 1px solid #e8e0db;
-  border-radius: 8px;
-  padding: 10px 14px;
-}
-.banner-img-preview-box {
-  width: 140px;
-  height: 60px;
-  border-radius: 6px;
-  overflow: hidden;
-  border: 1px solid #d7ccc8;
-  background: #eee;
-  flex-shrink: 0;
-}
-.banner-img-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.btn-reset-banner {
-  background: #fff;
-  color: #8d6e63;
-  border: 1px solid #d7ccc8;
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: 0.2s;
-}
-.btn-reset-banner:hover {
-  background: #ffebee;
-  color: #e57373;
-  border-color: #e57373;
-}
-
-@media (max-width: 600px) {
-  .banner-msg-editor {
-    flex-wrap: wrap;
-  }
-  .banner-image-upload-box {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-</style>
 
 <style>
 body {

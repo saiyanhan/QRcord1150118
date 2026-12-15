@@ -123,3 +123,21 @@
   
   display: inline-block;
   transform: translateY(-0.1px);}
+
+  .dish-drag-handle {
+  cursor: grab;
+  font-size: 18px;
+  color: #8d6e63;
+  background: #f5f0ee;
+  border: 1px solid #d7ccc8;
+  border-radius: 6px;
+  padding: 2px 8px;
+  user-select: none;
+}
+.dish-drag-handle:active {
+  cursor: grabbing;
+}
+.dish-card.drag-over {
+  outline: 2px dashed #5d4037;
+  outline-offset: -2px;
+}
