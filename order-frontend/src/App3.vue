@@ -326,7 +326,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 'drag-over': dragOverCatIndex === index && draggedCatIndex !== index
               }]"
               draggable="true"
-              @click="scrollToCategory(group.name)"
+              @click="scrollToCategory(group.name,true)"
               @dragstart="onCatDragStart(index)"
               @dragenter.prevent="onCatDragEnter(index)"
               @dragover.prevent

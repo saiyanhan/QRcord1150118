@@ -48,15 +48,16 @@ export function useMenu() {
   }
 }
 
-  const scrollToCategory = (name) => {
-    activeCategory.value = name
-    const el = document.getElementById(`cat-${name}`)
-    if (el) {
-      const offset = 110
-      const elementPosition = el.getBoundingClientRect().top + window.pageYOffset
-      window.scrollTo({ top: elementPosition - offset, behavior: 'smooth' })
-    }
+  const scrollToCategory = (name, isAdmin = false) => {
+  activeCategory.value = name
+  const el = document.getElementById(`cat-${name}`)
+  if (el) {
+    // 顧客端維持 110，後台多了一排工具列改用 160
+    const offset = isAdmin ? 160 : 110
+    const elementPosition = el.getBoundingClientRect().top + window.pageYOffset
+    window.scrollTo({ top: elementPosition - offset, behavior: 'smooth' })
   }
+}
 
   return {
     menuData,
