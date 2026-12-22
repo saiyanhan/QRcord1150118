@@ -7,7 +7,6 @@ const supabase = require('../../config/supabase.js');
  * @route   POST /api/merchant/update-info
  * @desc    修改/新增店鋪信息 (參數校驗)
  */
-// router/merchant/info.js 部分內容
 router.post('/update-info', auth, async (ctx) => {
     const { shop_name, address, phone, opening_hours } = ctx.request.body;
     const user_id = ctx.state.user.id;
@@ -15,18 +14,18 @@ router.post('/update-info', auth, async (ctx) => {
     // 執行 upsert (存在就更新，不存在就新增)
     const { data, error } = await supabase
         .from('merchant_info')
-        .upsert({ 
-            id: user_id, // 這是主鍵，用來判斷是哪個商家
-            shop_name, 
-            address, 
-            phone, 
+        .upsert({
+            id: user_id,
+            shop_name,
+            address,
+            phone,
             opening_hours,
-            updated_at: new Date()
+            updated_at: new Date(),
         })
         .select();
 
     if (error) {
-        console.error('Supabase 錯誤:', error); // 這行能幫你在終端機看到真正原因
+        console.error('Supabase 錯誤:', error);
         return new result(ctx, `更新失敗: ${error.message}`, 400).answer();
     }
 
@@ -46,9 +45,61 @@ router.get('/get-info', auth, async (ctx) => {
         .eq('id', user_id)
         .single();
 
-    if (error && error.code !== 'PGRST116') throw error; // PGRST116 是查無資料，可忽略
+    if (error && error.code !== 'PGRST116') throw error;
 
-    new result(ctx, '拉取商家資訊成功', 200, data || {});
+    new result(ctx, '拉取商家資訊成功', 200, data || {}).answer();
+});
+
+/**
+ * @route   GET /api/merchant/shop-info
+ * @desc    公開讀取橫幅與公告設定（支援多餐廳 ?shop=meowzi）
+ */
+router.get('/shop-info', async (ctx) => {
+    const slug = ctx.query.shop || 'meowzi';
+
+    const { data, error } = await supabase
+        .from('shop_settings')
+        .select('slug, title, banner_url, messages')
+        .eq('slug', slug)
+        .single();
+        
+
+    if (error && error.code !== 'PGRST116') {
+        console.error('Supabase 錯誤:', error);
+        return new result(ctx, `讀取失敗: ${error.message}`, 500).answer();
+    }
+
+    new result(ctx, '讀取橫幅設定成功', 200, data || {}).answer();
+});
+
+/**
+ * @route   POST /api/merchant/shop-info
+ * @desc    後台更新橫幅與公告設定（需登入）
+ */
+router.post('/shop-info', auth, async (ctx) => {
+    const { slug = 'meowzi', title, banner_url, messages } = ctx.request.body;
+
+    const { data, error } = await supabase
+        .from('shop_settings')
+        .upsert(
+            {
+                slug,
+                title: title ?? '',
+                banner_url: banner_url ?? '',
+                messages: Array.isArray(messages) ? messages : [],
+                updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'slug' }
+        )
+        .select()
+        .single();
+
+    if (error) {
+        console.error('Supabase 錯誤:', error);
+        return new result(ctx, `儲存失敗: ${error.message}`, 400).answer();
+    }
+
+    new result(ctx, '橫幅設定已儲存', 200, data).answer();
 });
 
 module.exports = router.routes();

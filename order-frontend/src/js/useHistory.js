@@ -1,6 +1,6 @@
 import { ref, computed, watch } from 'vue'
 
-export function useHistory({ currentView, shopInfo, editShopInfo, menuData, updateDish }) {
+export function useHistory({ currentView, shopInfo, editShopInfo, menuData, updateDish, saveShopInfo }) {
   const modifiedDishIds = ref(new Set())
   const dishSnapshots = ref({})
   const historyStack = ref([])
@@ -113,8 +113,11 @@ export function useHistory({ currentView, shopInfo, editShopInfo, menuData, upda
     isSavingAll.value = true
     try {
       if (JSON.stringify(editShopInfo.value) !== JSON.stringify(shopInfo.value)) {
-        shopInfo.value = JSON.parse(JSON.stringify(editShopInfo.value))
-        localStorage.setItem('nya_shop_info', JSON.stringify(shopInfo.value))
+        if (saveShopInfo) {
+          await saveShopInfo()
+        } else {
+          shopInfo.value = JSON.parse(JSON.stringify(editShopInfo.value))
+        }
       }
 
       const dirtyIds = Array.from(modifiedDishIds.value)

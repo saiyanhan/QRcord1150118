@@ -361,3 +361,29 @@
     align-items: flex-start;
   }
 }
+
+.btn-back-top {
+
+padding: 8px 14px;
+
+border-radius: 8px;
+
+border: 1px solid #d1d5db;
+
+background-color: #ffffff;
+
+color: #374151;
+
+font-size: 14px;
+
+cursor: pointer;
+
+}
+
+
+
+.btn-back-top:hover {
+
+background-color: #f3f4f6;
+
+}

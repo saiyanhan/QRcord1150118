@@ -41,7 +41,8 @@ const {
   shopInfo,
   editShopInfo,
   menuData,
-  updateDish
+  updateDish,
+  saveShopInfo
 })
 
 // --- 分類內嵌新增表單 ---
@@ -216,6 +217,13 @@ const saveCategoryName = async (group) => {
   }
 }
 
+const scrollToTop = () => {
+  window.scrollTo({
+    top: 0,
+    behavior: 'smooth'
+  })
+}
+
 // --- 生命週期 ---
 onMounted(() => {
   fetchMenu()
@@ -382,6 +390,16 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               >
                 ↷ 下一步
               </button>
+                <button
+        type="button"
+        class="btn-history"
+        @click="scrollToTop"
+        title="回到頁面頂端"
+      >
+        ↑ 回頂端
+      </button>
+    
+              
             </div>
 
             <div class="save-status-group">
@@ -668,7 +686,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 </div>
 
                 <input v-model="dish.name" class="admin-input dish-name-input" placeholder="餐點名稱" @input="checkDirty(dish)" />
-                
+
                 <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
                   <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
                   <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" @input="checkDirty(dish)" />

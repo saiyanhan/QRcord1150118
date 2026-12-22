@@ -7,11 +7,11 @@ const supabase = require('../../config/supabase.js'); // 引入 Supabase 設定
 
 /**
  * @route   POST /api/order/create
- * @desc    顧客送出訂單 (測試版：免 Token)
+ * @desc    顧客送出訂單 (測試版：免 Token，支援多餐廳 slug)
  */
 router.post('/create', async (ctx) => {
     try {
-        const { items, totalAmount, tableNum } = ctx.request.body;
+        const { items, totalAmount, tableNum, slug } = ctx.request.body;
 
         // 1. 基本檢查
         if (!items || items.length === 0) {
@@ -19,12 +19,13 @@ router.post('/create', async (ctx) => {
         }
 
         // 2. 準備寫入資料
-        // 在測試階段，我們手動指定一個 merchant_id (請確保你的資料表接受這個值或 UUID)
+        const shopSlug = slug || 'meowzi';
         const merchant_id = '00000000-0000-0000-0000-000000000000'; 
 
         const { data, error } = await supabase
             .from('orders')
             .insert([{
+                slug: shopSlug,
                 merchant_id: merchant_id,
                 table_num: tableNum || '測試桌號',
                 items: items,
@@ -36,7 +37,6 @@ router.post('/create', async (ctx) => {
 
         if (error) {
             console.error('Supabase 寫入失敗:', error.message);
-            // 回傳更詳細的錯誤資訊方便你除錯
             return new result(ctx, `送單失敗: ${error.message}`, 400).answer();
         }
 
@@ -51,14 +51,16 @@ router.post('/create', async (ctx) => {
 
 /**
  * @route   GET /api/order/list
- * @desc    商家獲取「待處理」訂單列表 (測試版：免 Token)
+ * @desc    商家獲取「待處理」訂單列表 (支援 ?shop=meowzi)
  */
 router.get('/list', async (ctx) => {
     try {
-        // 測試版直接撈取所有 pending 狀態的訂單
+        const shopSlug = ctx.query.shop || 'meowzi';
+
         const { data, error } = await supabase
             .from('orders')
             .select('*')
+            .eq('slug', shopSlug)
             .eq('status', 'pending')
             .order('created_at', { ascending: false });
 
