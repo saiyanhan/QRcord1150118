@@ -195,6 +195,27 @@ const onDishDrop = async (groupIndex, dishIndex) => {
   await reorderDishes(orderIds)
 }
 
+let oldCatName = ''
+
+const saveCategoryName = async (group) => {
+  const newName = group.name.trim()
+  // 沒改名字或清空了，就恢復原狀不打 API
+  if (!newName || newName === oldCatName) {
+    group.name = oldCatName
+    return
+  }
+  const catId = group.dishes[0]?.category_id
+  if (!catId) return
+
+  const ok = await updateCategoryName(catId, newName)
+  if (ok) {
+    if (activeCategory.value === oldCatName) activeCategory.value = newName
+    oldCatName = newName
+  } else {
+    group.name = oldCatName // 失敗就改回原本的名字
+  }
+}
+
 // --- 生命週期 ---
 onMounted(() => {
   fetchMenu()
@@ -547,7 +568,15 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           :id="'cat-' + group.name" 
           class="menu-group">
           <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;margin-top: 40px;">
-            <h3 class="category-title" style="margin: 0;">{{ group.name }}</h3>
+            <input
+              v-model="group.name"
+              class="category-title-input"
+              @focus="oldCatName = group.name"
+              @blur="saveCategoryName(group)"
+              @keyup.enter="$event.target.blur()"
+              title="點擊即可修改分類名稱"
+            />
+
             <button
               @click="toggleAddForm(group.dishes[0]?.category_id || group.name)"
               class="btn-add-option"
@@ -637,7 +666,9 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                     <input type="file" accept="image/*" @change="(e) => handleImageUpload(e, dish)" style="display:none;" />
                   </label>
                 </div>
-                <input v-model="dish.name" class="admin-input" placeholder="餐點名稱" @input="checkDirty(dish)" />
+
+                <input v-model="dish.name" class="admin-input dish-name-input" placeholder="餐點名稱" @input="checkDirty(dish)" />
+                
                 <div style="display: flex; align-items: center; gap: 8px; margin: 8px 0;">
                   <span style="color: #8d6e63; font-size: 14px;">價格 $</span>
                   <input type="number" v-model="dish.price" class="admin-input" style="width: 80px;" @input="checkDirty(dish)" />

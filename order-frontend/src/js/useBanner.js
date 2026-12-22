@@ -6,7 +6,7 @@ export function useBanner(uploadImageFn) {
     banner_url: '',
     messages: [
       { id: 1, text: '/•᷅‎‎•᷄\\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\\୭', color: '#f0f0f0', size: 12 },
-      { id: 2, text: '/•᷅‎‎•᷄\\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\\୭', color: '#ffd54f', size: 12 },
+      { id: 2, text: '/•᷅‎‎•᷄\\୭每週三、四公休）台南市中西區海安路一段53號/•᷅‎‎•᷄\\୭', color: '#ffffff', size: 12 },
       { id: 3, text: '/•᷅‎‎•᷄\\୭06-2234949/•᷅‎‎•᷄\\୭', color: '#ffffff', size: 13 }
     ]
   }

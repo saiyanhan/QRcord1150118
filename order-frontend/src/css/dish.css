@@ -8,7 +8,7 @@
   margin: 40px 0 20px;
   color: #5d4037;
   border-bottom: 2px solid #d7ccc8;
-  padding-bottom: 8px;
+  padding-bottom: 1px;
   scroll-margin-top: 120px; /* 修正跳轉時不被 Header 遮住 */
 }
 .dishes-grid {
@@ -51,7 +51,7 @@
 
 
 .dish-name {
-  font-size: 18px;
+  font-size: 18px !important;
   margin: 0 0 ;
   color: #3e2723;
   font-weight: bold;
