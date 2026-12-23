@@ -9,9 +9,11 @@ export function useOrders() {
 
   const orders = ref([])
   const isLoadingOrders = ref(false)
+  // 記錄每張訂單的按鈕狀態：undefined('接單') / 'preparing'('製作中') / 'confirming'('確定完成嗎 是/否')
+  const orderSteps = ref({})
   let pollTimer = null
 
-  // 撈取待處理訂單（支援多餐廳 ?shop=meowzi）
+  // 撈取待處理訂單
   const fetchOrders = async () => {
     isLoadingOrders.value = true
     try {
@@ -26,22 +28,35 @@ export function useOrders() {
     }
   }
 
-  // 商家接單（將狀態改為 accepted）
+  // 按「接單」→ 變成「製作中」
+  const startPreparing = (orderId) => {
+    orderSteps.value[orderId] = 'preparing'
+  }
+
+  // 按「製作中」→ 變成「確定完成嗎？ 是 / 否」
+  const askConfirm = (orderId) => {
+    orderSteps.value[orderId] = 'confirming'
+  }
+
+  // 按「否」→ 回到「製作中」
+  const cancelConfirm = (orderId) => {
+    orderSteps.value[orderId] = 'preparing'
+  }
+
+  // 按「是」→ 呼叫 API 改成 accepted 並從畫面移除
   const acceptOrder = async (orderId) => {
     try {
       const res = await axios.post(`${API_BASE}/api/order/accept`, { orderId })
       if (res.status === 200) {
-        // 從待處理清單移除
         orders.value = orders.value.filter(o => o.id !== orderId)
-        alert('已成功接單！喵～')
+        delete orderSteps.value[orderId]
       }
     } catch (err) {
-      console.error('接單失敗:', err)
-      alert('接單失敗：' + (err.response?.data?.msg || err.message))
+      console.error('接單完成失敗:', err)
+      alert('操作失敗：' + (err.response?.data?.msg || err.message))
     }
   }
 
-  // 開啟 / 關閉自動輪詢（預設每 5 秒抓一次新訂單）
   const startPolling = (intervalMs = 5000) => {
     stopPolling()
     fetchOrders()
@@ -57,8 +72,12 @@ export function useOrders() {
 
   return {
     orders,
+    orderSteps,
     isLoadingOrders,
     fetchOrders,
+    startPreparing,
+    askConfirm,
+    cancelConfirm,
     acceptOrder,
     startPolling,
     stopPolling

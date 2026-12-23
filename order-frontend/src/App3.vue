@@ -48,12 +48,15 @@ const {
 
 // --- 即時訂單（後台用） ---
 const {
-  orders, isLoadingOrders, fetchOrders, acceptOrder, startPolling, stopPolling
+  orders, orderSteps, isLoadingOrders, fetchOrders,
+  startPreparing, askConfirm, cancelConfirm, acceptOrder,
+  startPolling, stopPolling
 } = useOrders()
 
 // 只有在進入後台時才開始每 5 秒抓一次新訂單，切回點餐頁或離開時停止
+// 只有在進入「接單系統」畫面時才開始每 5 秒抓一次新訂單，切回其他頁或離開時停止
 watch(currentView, (view) => {
-  if (view === 'admin') {
+  if (view === 'orders') {
     startPolling(5000)
   } else {
     stopPolling()
@@ -258,7 +261,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
   <div class="nya-app">
 
     <!-- Header -->
-    <header class="main-header">
+   <header class="main-header">
       <div class="header-flex">
         <a class="header-brand" href="#">
           <img src="/images/logo.png" alt="Logo" class="header-logo">
@@ -269,9 +272,20 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
             <li v-if="currentView === 'menu'">
               <a href="#" class="header-link" @click="handleLoginClick">登入</a>
             </li>
-            <li v-else>
-              <a href="#" class="header-link" @click="handleLogout">登出</a>
-            </li>
+            <template v-else>
+            <li>
+             <a
+               href="#"
+                class="header-link"
+                @click.prevent="currentView = currentView === 'orders' ? 'admin' : 'orders'"
+                >
+               {{ currentView === 'orders' ? '管理後台' : '接單系統' }}
+                 </a>
+                              </li>
+                                     <li>
+                                  <a href="#" class="header-link" @click="handleLogout">登出</a>
+                                           </li>
+                                </template>
           </ul>
         </nav>
       </div>
@@ -444,55 +458,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
         <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
 
-        <!-- 即時待處理訂單 -->
-        <div class="admin-add-form" style="margin-top: 16px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <h3 style="color: #5d4037; margin: 0;">🔔 待處理訂單（{{ orders.length }}）</h3>
-            <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
-              {{ isLoadingOrders ? '更新中...' : '↻ 重新整理' }}
-            </button>
-          </div>
-
-          <div v-if="orders.length === 0" style="color: #8d6e63; font-size: 14px; padding: 12px 0;">
-            目前沒有待處理的訂單喔～
-          </div>
-
-          <div v-else style="display: flex; flex-direction: column; gap: 12px;">
-            <div
-              v-for="order in orders"
-              :key="order.id"
-              style="border: 1px solid #d7ccc8; border-radius: 10px; padding: 12px; background: #fffaf5;"
-            >
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong style="color: #5d4037; font-size: 15px;">桌號：{{ order.table_num }}</strong>
-                <span style="font-size: 12px; color: #8d6e63;">
-                  {{ new Date(order.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) }}
-                </span>
-              </div>
-
-              <div style="font-size: 14px; color: #4e342e; margin-bottom: 8px;">
-                <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
-                  • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
-                  <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
-                    [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
-                  </span>
-                </div>
-              </div>
-
-              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #d7ccc8; padding-top: 8px;">
-                <strong style="color: #e65100;">總計 ${{ order.total_amount }}</strong>
-                <button
-                  type="button"
-                  class="btn-confirm"
-                  style="width: auto; padding: 6px 16px; margin: 0;"
-                  @click="acceptOrder(order.id)"
-                >
-                  ✓ 接單
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      
 
         <!-- 橫幅留言板與圖片設定表單 -->
         <div class="admin-add-form">
@@ -819,6 +785,95 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           </div>
         </div>
         <section class="spacer">餐點到底囉~</section>
+      </div>
+    </main>
+
+    <!-- 接單系統頁面（僅保留 Header，無 Banner 與 Nav） -->
+    <main v-else-if="currentView === 'orders'" class="main-content">
+      <div class="container admin-panel">
+        <div class="admin-add-form" style="margin-top: 20px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3 style="color: #5d4037; margin: 0;">🔔 待處理訂單（{{ orders.length }}）</h3>
+            <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
+              {{ isLoadingOrders ? '更新中...' : '↻ 重新整理' }}
+            </button>
+          </div>
+
+          <div v-if="orders.length === 0" style="color: #8d6e63; font-size: 14px; padding: 12px 0;">
+            目前沒有待處理的訂單喔～
+          </div>
+
+          <div v-else style="display: flex; flex-direction: column; gap: 12px;">
+            <div
+              v-for="order in orders"
+              :key="order.id"
+              style="border: 1px solid #d7ccc8; border-radius: 10px; padding: 12px; background: #fffaf5;"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <strong style="color: #5d4037; font-size: 15px;">桌號：{{ order.table_num }}</strong>
+                <span style="font-size: 12px; color: #8d6e63;">
+                  {{ new Date(order.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) }}
+                </span>
+              </div>
+
+              <div style="font-size: 14px; color: #4e342e; margin-bottom: 8px;">
+                <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
+                  • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
+                  <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
+                    [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
+                  </span>
+                </div>
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #d7ccc8; padding-top: 8px;">
+                <strong style="color: #e65100;">總計 ${{ order.total_amount }}</strong>
+
+                <!-- 1. 初始狀態：接單 -->
+                <button
+                  v-if="!orderSteps[order.id]"
+                  type="button"
+                  class="btn-confirm"
+                  style="width: auto; padding: 6px 16px; margin: 0;"
+                  @click="startPreparing(order.id)"
+                >
+                  ✓ 接單
+                </button>
+
+                <!-- 2. 製作中 -->
+                <button
+                  v-else-if="orderSteps[order.id] === 'preparing'"
+                  type="button"
+                  class="btn-confirm"
+                  style="width: auto; padding: 6px 16px; margin: 0; background: #e65100;"
+                  @click="askConfirm(order.id)"
+                >
+                  製作中
+                </button>
+
+                <!-- 3. 確定完成嗎？ 是 / 否 -->
+                <div v-else style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 13px; color: #5d4037; font-weight: bold;">確定完成嗎？</span>
+                  <button
+                    type="button"
+                    class="btn-confirm"
+                    style="width: auto; padding: 6px 12px; margin: 0; background: #2e7d32;"
+                    @click="acceptOrder(order.id)"
+                  >
+                    是
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-confirm"
+                    style="width: auto; padding: 6px 12px; margin: 0; background: #8d6e63;"
+                    @click="cancelConfirm(order.id)"
+                  >
+                    否
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
 
