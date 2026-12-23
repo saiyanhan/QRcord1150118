@@ -1,10 +1,11 @@
 <script setup>
-import { onMounted, watch, ref } from 'vue'
+import { onMounted, onUnmounted, watch, ref } from 'vue'
 import { useMenu } from './js/useMenu.js'
 import { useCart } from './js/useCart.js'
 import { useAdmin } from './js/useAdmin.js'
 import { useBanner } from './js/useBanner.js'
 import { useHistory } from './js/useHistory.js'
+import { useOrders } from './js/useOrders.js'
 
 // --- 頁面切換 ---
 const currentView = ref('menu') // 'menu' 或 'admin'
@@ -43,6 +44,20 @@ const {
   menuData,
   updateDish,
   saveShopInfo
+})
+
+// --- 即時訂單（後台用） ---
+const {
+  orders, isLoadingOrders, fetchOrders, acceptOrder, startPolling, stopPolling
+} = useOrders()
+
+// 只有在進入後台時才開始每 5 秒抓一次新訂單，切回點餐頁或離開時停止
+watch(currentView, (view) => {
+  if (view === 'admin') {
+    startPolling(5000)
+  } else {
+    stopPolling()
+  }
 })
 
 // --- 分類內嵌新增表單 ---
@@ -230,6 +245,10 @@ onMounted(() => {
   initCart()
 })
 
+onUnmounted(() => {
+  stopPolling()
+})
+
 watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
   document.body.style.overflow = (m1 || m2 || m3) ? 'hidden' : ''
 })
@@ -355,7 +374,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                 'drag-over': dragOverCatIndex === index && draggedCatIndex !== index
               }]"
               draggable="true"
-              @click="scrollToCategory(group.name,true)"
+              @click="scrollToCategory(group.name, true)"
               @dragstart="onCatDragStart(index)"
               @dragenter.prevent="onCatDragEnter(index)"
               @dragover.prevent
@@ -368,7 +387,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           </div>
         </nav>
 
-        <!-- 後台編輯控制工具列 Nav（回到上一步 / 下一步 / 一鍵儲存） -->
+        <!-- 後台編輯控制工具列 Nav（回到上一步 / 下一步 / 回頂端 / 一鍵儲存） -->
         <nav class="admin-action-nav">
           <div class="container admin-action-wrapper">
             <div class="history-btn-group">
@@ -390,16 +409,14 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               >
                 ↷ 下一步
               </button>
-                <button
-        type="button"
-        class="btn-history"
-        @click="scrollToTop"
-        title="回到頁面頂端"
-      >
-        ↑ 回頂端
-      </button>
-    
-              
+              <button
+                type="button"
+                class="btn-history"
+                @click="scrollToTop"
+                title="回到頁面頂端"
+              >
+                ↑ 回頂端
+              </button>
             </div>
 
             <div class="save-status-group">
@@ -426,6 +443,56 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       <div class="container admin-panel">
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
         <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
+
+        <!-- 即時待處理訂單 -->
+        <div class="admin-add-form" style="margin-top: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3 style="color: #5d4037; margin: 0;">🔔 待處理訂單（{{ orders.length }}）</h3>
+            <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
+              {{ isLoadingOrders ? '更新中...' : '↻ 重新整理' }}
+            </button>
+          </div>
+
+          <div v-if="orders.length === 0" style="color: #8d6e63; font-size: 14px; padding: 12px 0;">
+            目前沒有待處理的訂單喔～
+          </div>
+
+          <div v-else style="display: flex; flex-direction: column; gap: 12px;">
+            <div
+              v-for="order in orders"
+              :key="order.id"
+              style="border: 1px solid #d7ccc8; border-radius: 10px; padding: 12px; background: #fffaf5;"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <strong style="color: #5d4037; font-size: 15px;">桌號：{{ order.table_num }}</strong>
+                <span style="font-size: 12px; color: #8d6e63;">
+                  {{ new Date(order.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) }}
+                </span>
+              </div>
+
+              <div style="font-size: 14px; color: #4e342e; margin-bottom: 8px;">
+                <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
+                  • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
+                  <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
+                    [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
+                  </span>
+                </div>
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #d7ccc8; padding-top: 8px;">
+                <strong style="color: #e65100;">總計 ${{ order.total_amount }}</strong>
+                <button
+                  type="button"
+                  class="btn-confirm"
+                  style="width: auto; padding: 6px 16px; margin: 0;"
+                  @click="acceptOrder(order.id)"
+                >
+                  ✓ 接單
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <!-- 橫幅留言板與圖片設定表單 -->
         <div class="admin-add-form">
