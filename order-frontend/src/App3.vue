@@ -421,7 +421,11 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
       >
         <div class="banner-overlay">
           <div class="banner-info">
-            <h1 v-if="shopInfo.title?.trim()" class="shop-title">
+            <h1
+              v-if="shopInfo.title?.trim()"
+              class="shop-title"
+              :style="{ color: shopInfo.titleColor || '#ffffff', fontSize: (shopInfo.titleSize || 32) + 'px' }"
+            >
               {{ shopInfo.title }}
             </h1>
             <p
@@ -483,7 +487,11 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
       >
         <div class="banner-overlay">
           <div class="banner-info">
-            <h1 v-if="editShopInfo.title?.trim()" class="shop-title">
+            <h1
+              v-if="editShopInfo.title?.trim()"
+              class="shop-title"
+              :style="{ color: editShopInfo.titleColor || '#ffffff', fontSize: (editShopInfo.titleSize || 32) + 'px' }"
+            >
               {{ editShopInfo.title }}
             </h1>
             <p
@@ -614,7 +622,31 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
 
           <div style="margin-bottom: 14px;">
             <label class="admin-label">主店名 / 主標題 *</label>
-            <input v-model="editShopInfo.title" class="admin-input" placeholder="例：日式家庭料理・洋食" />
+            <div class="banner-msg-editor">
+              <input
+                v-model="editShopInfo.title"
+                class="admin-input"
+                placeholder="例：日式家庭料理・洋食"
+                style="margin: 0; flex: 1;"
+              />
+              <!-- 顏色選擇器 -->
+              <div class="banner-ctrl-box" title="調整標題顏色">
+                <span class="ctrl-label">色</span>
+                <input type="color" v-model="editShopInfo.titleColor" class="color-picker-input" />
+              </div>
+              <!-- 字體大小調節 (px) -->
+              <div class="banner-ctrl-box" title="調整標題大小 (px)">
+                <span class="ctrl-label">字級</span>
+                <input
+                  type="number"
+                  v-model.number="editShopInfo.titleSize"
+                  class="admin-input size-input"
+                  min="16"
+                  max="60"
+                />
+                <span class="ctrl-unit">px</span>
+              </div>
+            </div>
           </div>
 
           <label class="admin-label">公告留言清單（可分別設定顏色與大小）</label>

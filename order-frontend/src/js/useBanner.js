@@ -11,6 +11,8 @@ export function useBanner(uploadImageFn) {
   const defaultShopInfo = {
     slug: shopSlug,
     title: '日式家庭料理・洋食',
+    titleColor: '#ffffff', // 新增：標題預設顏色
+    titleSize: 32,         // 新增：標題預設字體大小 (px)
     banner_url: '',
     messages: [
       { id: 1, text: '/•᷅‎‎•᷄\\୭ニャンコ食堂 營業時間：18:00-00:30/•᷅‎‎•᷄\\୭', color: '#f0f0f0', size: 12 },
@@ -33,6 +35,8 @@ export function useBanner(uploadImageFn) {
         shopInfo.value = {
           slug: data.slug || shopSlug,
           title: data.title ?? defaultShopInfo.title,
+          titleColor: data.titleColor ?? defaultShopInfo.titleColor, // 新增
+          titleSize: data.titleSize ?? defaultShopInfo.titleSize,    // 新增
           banner_url: data.banner_url ?? '',
           messages: Array.isArray(data.messages) && data.messages.length > 0
             ? data.messages
@@ -76,6 +80,8 @@ export function useBanner(uploadImageFn) {
       const payload = {
         slug: shopSlug,
         title: editShopInfo.value.title,
+        titleColor: editShopInfo.value.titleColor, // 新增
+        titleSize: editShopInfo.value.titleSize,   // 新增
         banner_url: editShopInfo.value.banner_url,
         messages: editShopInfo.value.messages
       }
@@ -89,6 +95,8 @@ export function useBanner(uploadImageFn) {
         shopInfo.value = {
           slug: saved.slug || shopSlug,
           title: saved.title ?? payload.title,
+          titleColor: saved.titleColor ?? payload.titleColor, // 新增
+          titleSize: saved.titleSize ?? payload.titleSize,    // 新增
           banner_url: saved.banner_url ?? payload.banner_url,
           messages: Array.isArray(saved.messages) ? saved.messages : payload.messages
         }

@@ -59,10 +59,9 @@ router.get('/shop-info', async (ctx) => {
 
     const { data, error } = await supabase
         .from('shop_settings')
-        .select('slug, title, banner_url, messages')
+        .select('slug, title, titleColor, titleSize, banner_url, messages')
         .eq('slug', slug)
         .single();
-        
 
     if (error && error.code !== 'PGRST116') {
         console.error('Supabase 錯誤:', error);
@@ -77,7 +76,14 @@ router.get('/shop-info', async (ctx) => {
  * @desc    後台更新橫幅與公告設定（需登入）
  */
 router.post('/shop-info', auth, async (ctx) => {
-    const { slug = 'meowzi', title, banner_url, messages } = ctx.request.body;
+    const {
+        slug = 'meowzi',
+        title,
+        titleColor,
+        titleSize,
+        banner_url,
+        messages
+    } = ctx.request.body;
 
     const { data, error } = await supabase
         .from('shop_settings')
@@ -85,6 +91,8 @@ router.post('/shop-info', auth, async (ctx) => {
             {
                 slug,
                 title: title ?? '',
+                titleColor: titleColor || '#ffffff',
+                titleSize: Number(titleSize) || 32,
                 banner_url: banner_url ?? '',
                 messages: Array.isArray(messages) ? messages : [],
                 updated_at: new Date().toISOString(),
