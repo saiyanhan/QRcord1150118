@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, watch, ref } from 'vue'
+import { onMounted, onUnmounted, watch, ref, computed } from 'vue'
 import { useMenu } from './js/useMenu.js'
 import { useCart } from './js/useCart.js'
 import { useAdmin } from './js/useAdmin.js'
@@ -8,7 +8,7 @@ import { useHistory } from './js/useHistory.js'
 import { useOrders } from './js/useOrders.js'
 
 // --- 頁面切換 ---
-const currentView = ref('menu') // 'menu' 或 'admin'
+const currentView = ref('menu') // 'menu' 或 'admin' 或 'orders'
 
 // --- 菜單 ---
 const { menuData, activeCategory, fetchMenu, scrollToCategory } = useMenu()
@@ -46,22 +46,145 @@ const {
   saveShopInfo
 })
 
-// --- 即時訂單（後台用） ---
+// --- 即時訂單（接單系統用） ---
 const {
-  orders, orderSteps, isLoadingOrders, fetchOrders,
+  orders, orderSteps, deleteSteps, editingDrafts, isLoadingOrders, fetchOrders,
+  historyOrders, isLoadingHistory, historyDate, historyStatus, fetchHistoryOrders, restoreOrder,
   startPreparing, askConfirm, cancelConfirm, acceptOrder,
+  toggleEditMenu, askDelete, cancelDelete, deleteOrder,
+  updateDraftItemQty, removeDraftItem, applyDraftItem, saveOrderEdit,
   startPolling, stopPolling
 } = useOrders()
 
-// 只有在進入後台時才開始每 5 秒抓一次新訂單，切回點餐頁或離開時停止
+// 接單系統分頁：'active'（待處理/製作中） | 'today'（當日已完成） | 'history'（歷史訂單）
+const orderTab = ref('active')
+
+const switchOrderTab = (tab) => {
+  orderTab.value = tab
+  if (tab === 'active') {
+    fetchOrders()
+  } else if (tab === 'today') {
+    const now = new Date()
+    const today = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    historyDate.value = today
+    historyStatus.value = 'accepted'
+    fetchHistoryOrders(today, 'accepted')
+  } else if (tab === 'history') {
+    fetchHistoryOrders(historyDate.value, historyStatus.value)
+  }
+}
+
+// 計算目前顯示的歷史/當日清單總營業額（只加總已完成 accepted 的單）
+const historyTotalAmount = computed(() =>
+  historyOrders.value
+    .filter(o => o.status === 'accepted')
+    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+)
+
 // 只有在進入「接單系統」畫面時才開始每 5 秒抓一次新訂單，切回其他頁或離開時停止
 watch(currentView, (view) => {
   if (view === 'orders') {
+    orderTab.value = 'active'
     startPolling(5000)
   } else {
     stopPolling()
   }
 })
+
+// --- 訂單編輯：加新餐點 / 換菜 / 改客製化 ---
+// 記錄目前彈窗是在編輯哪一筆訂單的哪一項：{ orderId, itemIndex }（itemIndex 為 null 代表加新菜）
+const editingOrderTarget = ref(null)
+// 控制「挑選要加入/更換的餐點」小彈窗
+const isDishPickerOpen = ref(false)
+
+// 1. 按下「＋ 加新餐點」
+const openOrderAddDish = (orderId) => {
+  editingOrderTarget.value = { orderId, itemIndex: null }
+  isDishPickerOpen.value = true
+}
+
+// 2. 按下單一品項的「換菜 / 客製」
+const openOrderEditItem = (orderId, itemIndex, currentItem) => {
+  editingOrderTarget.value = { orderId, itemIndex }
+  const allDishes = menuData.value.flatMap(g => g.dishes)
+  const foundDish = allDishes.find(d => d.name === currentItem.name)
+
+  if (foundDish) {
+    openOrderDishModal(foundDish, currentItem)
+  } else {
+    isDishPickerOpen.value = true
+  }
+}
+
+// 從挑菜清單選好某道菜後 → 開啟客製化彈窗
+const pickDishForOrder = (dish) => {
+  isDishPickerOpen.value = false
+  openOrderDishModal(dish, null)
+}
+
+// 開啟你原本的「點餐客製化彈窗」並預填資料
+const openOrderDishModal = (dish, existingItem = null) => {
+  selectedDish.value = dish
+  orderQuantity.value = existingItem ? existingItem.quantity : 1
+
+  const preset = {}
+  if (dish.options && dish.options.length > 0) {
+    dish.options.forEach(group => {
+      const oldLabel = existingItem?.options?.[group.title]
+      const matched = group.values.find(v => v.label === oldLabel)
+      preset[group.title] = matched || group.values[0]
+    })
+  }
+  tempSelections.value = preset
+  isModalOpen.value = true
+}
+
+// 攔截原本彈窗的「確認」按鈕
+const handleModalConfirm = () => {
+  if (!editingOrderTarget.value) {
+    confirmOrder()
+    return
+  }
+
+  const dish = selectedDish.value
+  const optionsObj = {}
+  let extraSum = 0
+
+  if (dish.options && dish.options.length > 0) {
+    dish.options.forEach(group => {
+      const picked = tempSelections.value[group.title]
+      if (picked) {
+        optionsObj[group.title] = picked.label
+        extraSum += Number(picked.extraPrice || 0)
+      }
+    })
+  }
+
+  const unitPrice = Number(dish.price) + extraSum
+  const newItem = {
+    id: Date.now(),
+    name: dish.name,
+    price: dish.price,
+    quantity: orderQuantity.value,
+    options: optionsObj,
+    totalPrice: unitPrice * orderQuantity.value
+  }
+
+  applyDraftItem(
+    editingOrderTarget.value.orderId,
+    editingOrderTarget.value.itemIndex,
+    newItem
+  )
+
+  editingOrderTarget.value = null
+  isModalOpen.value = false
+}
+
+// 關閉客製化彈窗時順便清掉編輯目標
+const handleModalClose = () => {
+  editingOrderTarget.value = null
+  closeModal()
+}
 
 // --- 分類內嵌新增表單 ---
 const expandedCategoryId = ref(null)
@@ -218,7 +341,6 @@ let oldCatName = ''
 
 const saveCategoryName = async (group) => {
   const newName = group.name.trim()
-  // 沒改名字或清空了，就恢復原狀不打 API
   if (!newName || newName === oldCatName) {
     group.name = oldCatName
     return
@@ -231,7 +353,7 @@ const saveCategoryName = async (group) => {
     if (activeCategory.value === oldCatName) activeCategory.value = newName
     oldCatName = newName
   } else {
-    group.name = oldCatName // 失敗就改回原本的名字
+    group.name = oldCatName
   }
 }
 
@@ -252,8 +374,8 @@ onUnmounted(() => {
   stopPolling()
 })
 
-watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
-  document.body.style.overflow = (m1 || m2 || m3) ? 'hidden' : ''
+watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, m2, m3, m4]) => {
+  document.body.style.overflow = (m1 || m2 || m3 || m4) ? 'hidden' : ''
 })
 </script>
 
@@ -261,7 +383,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
   <div class="nya-app">
 
     <!-- Header -->
-   <header class="main-header">
+    <header class="main-header">
       <div class="header-flex">
         <a class="header-brand" href="#">
           <img src="/images/logo.png" alt="Logo" class="header-logo">
@@ -273,19 +395,19 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               <a href="#" class="header-link" @click="handleLoginClick">登入</a>
             </li>
             <template v-else>
-            <li>
-             <a
-               href="#"
-                class="header-link"
-                @click.prevent="currentView = currentView === 'orders' ? 'admin' : 'orders'"
+              <li>
+                <a
+                  href="#"
+                  class="header-link"
+                  @click.prevent="currentView = currentView === 'orders' ? 'admin' : 'orders'"
                 >
-               {{ currentView === 'orders' ? '管理後台' : '接單系統' }}
-                 </a>
-                              </li>
-                                     <li>
-                                  <a href="#" class="header-link" @click="handleLogout">登出</a>
-                                           </li>
-                                </template>
+                  {{ currentView === 'orders' ? '管理後台' : '接單系統' }}
+                </a>
+              </li>
+              <li>
+                <a href="#" class="header-link" @click="handleLogout">登出</a>
+              </li>
+            </template>
           </ul>
         </nav>
       </div>
@@ -458,8 +580,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         <h2 style="margin-top: 20px; color: #5d4037;">🐾 店家管理後台</h2>
         <p style="color:#8d6e63; font-size:13px; margin-top:-8px;">小提示：上方分類可以直接拖曳調整順序，下方每個分類內的餐點也可以拖曳卡片左上角的「⠿」調整順序喔！</p>
 
-      
-
         <!-- 橫幅留言板與圖片設定表單 -->
         <div class="admin-add-form">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
@@ -503,21 +623,16 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
             :key="msg.id"
             class="banner-msg-editor"
           >
-            <!-- 留言文字 -->
             <input
               v-model="msg.text"
               class="admin-input"
               placeholder="輸入公告或營業資訊..."
               style="margin: 0; flex: 1;"
             />
-
-            <!-- 顏色選擇器 -->
             <div class="banner-ctrl-box" title="調整字體顏色">
               <span class="ctrl-label">色</span>
               <input type="color" v-model="msg.color" class="color-picker-input" />
             </div>
-
-            <!-- 字體大小調節 (px) -->
             <div class="banner-ctrl-box" title="調整字體大小 (px)">
               <span class="ctrl-label">字級</span>
               <input
@@ -529,8 +644,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               />
               <span class="ctrl-unit">px</span>
             </div>
-
-            <!-- 刪除此行 -->
             <button type="button" @click="removeMessage(idx)" class="btn-remove">✕</button>
           </div>
 
@@ -614,9 +727,9 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
         </div>
 
         <!-- 現有餐點列表 -->
-        <div v-for="(group, groupIndex) in menuData" 
-          :key="group.name" 
-          :id="'cat-' + group.name" 
+        <div v-for="(group, groupIndex) in menuData"
+          :key="group.name"
+          :id="'cat-' + group.name"
           class="menu-group">
           <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;margin-top: 40px;">
             <input
@@ -627,7 +740,6 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               @keyup.enter="$event.target.blur()"
               title="點擊即可修改分類名稱"
             />
-
             <button
               @click="toggleAddForm(group.dishes[0]?.category_id || group.name)"
               class="btn-add-option"
@@ -791,7 +903,48 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
     <!-- 接單系統頁面（僅保留 Header，無 Banner 與 Nav） -->
     <main v-else-if="currentView === 'orders'" class="main-content">
       <div class="container admin-panel">
-        <div class="admin-add-form" style="margin-top: 20px;">
+        <!-- 接單系統頂部分頁列 -->
+        <div style="display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
+          <button
+            type="button"
+            class="btn-confirm"
+            :style="{
+              width: 'auto', padding: '8px 18px', margin: 0,
+              background: orderTab === 'active' ? '#5d4037' : '#d7ccc8',
+              color: orderTab === 'active' ? '#fff' : '#5d4037'
+            }"
+            @click="switchOrderTab('active')"
+          >
+            🔔 待處理 / 製作中（{{ orders.length }}）
+          </button>
+          <button
+            type="button"
+            class="btn-confirm"
+            :style="{
+              width: 'auto', padding: '8px 18px', margin: 0,
+              background: orderTab === 'today' ? '#2e7d32' : '#d7ccc8',
+              color: orderTab === 'today' ? '#fff' : '#5d4037'
+            }"
+            @click="switchOrderTab('today')"
+          >
+            ✓ 當日已完成
+          </button>
+          <button
+            type="button"
+            class="btn-confirm"
+            :style="{
+              width: 'auto', padding: '8px 18px', margin: 0,
+              background: orderTab === 'history' ? '#6d4c41' : '#d7ccc8',
+              color: orderTab === 'history' ? '#fff' : '#5d4037'
+            }"
+            @click="switchOrderTab('history')"
+          >
+            📜 歷史訂單
+          </button>
+        </div>
+
+        <!-- 分頁 1：待處理 / 製作中 -->
+        <div v-if="orderTab === 'active'" class="admin-add-form" style="margin-top: 14px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <h3 style="color: #5d4037; margin: 0;">🔔 待處理訂單（{{ orders.length }}）</h3>
             <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
@@ -809,49 +962,105 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
               :key="order.id"
               style="border: 1px solid #d7ccc8; border-radius: 10px; padding: 12px; background: #fffaf5;"
             >
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong style="color: #5d4037; font-size: 15px;">桌號：{{ order.table_num }}</strong>
+              <!-- 第一排：桌號 與 進單時間 -->
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <div v-if="deleteSteps[order.id] === 'menu' && editingDrafts[order.id]" style="display: flex; align-items: center; gap: 6px;">
+                  <strong style="color: #5d4037; font-size: 14px;">桌號：</strong>
+                  <input
+                    v-model="editingDrafts[order.id].table_num"
+                    class="admin-input"
+                    style="width: 90px; padding: 2px 8px; margin: 0; font-size: 14px !important;"
+                  />
+                </div>
+                <strong v-else style="color: #5d4037; font-size: 15px;">桌號：{{ order.table_num }}</strong>
+
                 <span style="font-size: 12px; color: #8d6e63;">
                   {{ new Date(order.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) }}
                 </span>
               </div>
 
-              <div style="font-size: 14px; color: #4e342e; margin-bottom: 8px;">
-                <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
-                  • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
-                  <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
-                    [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
-                  </span>
+              <!-- 第二排：餐點明細 與 編輯/刪除按鈕 -->
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px;">
+                <!-- 編輯模式：可增減數量、換菜/客製、加新餐點或刪除單項 -->
+                <div v-if="deleteSteps[order.id] === 'menu' && editingDrafts[order.id]" style="font-size: 14px; color: #4e342e; flex: 1; display: flex; flex-direction: column; gap: 6px;">
+                  <div
+                    v-for="(item, idx) in editingDrafts[order.id].items"
+                    :key="idx"
+                    style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; padding: 4px 8px; border-radius: 6px; border: 1px solid #efebe9; flex-wrap: wrap;"
+                  >
+                    <div>
+                      <span>• {{ item.name }}（${{ item.totalPrice }}）</span>
+                      <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
+                        [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
+                      </span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                      <button
+                        type="button"
+                        class="btn-add-option"
+                        style="padding: 1px 8px; font-size: 12px; margin: 0; background: #8d6e63;"
+                        @click="openOrderEditItem(order.id, idx, item)"
+                      >
+                        換菜/客製
+                      </button>
+                      <button type="button" class="btn-add-option" style="padding: 1px 8px; margin: 0;" @click="updateDraftItemQty(order.id, idx, -1)">−</button>
+                      <span style="min-width: 18px; text-align: center; font-weight: bold;">{{ item.quantity }}</span>
+                      <button type="button" class="btn-add-option" style="padding: 1px 8px; margin: 0;" @click="updateDraftItemQty(order.id, idx, 1)">+</button>
+                      <button type="button" class="btn-remove" style="padding: 1px 6px; font-size: 12px;" @click="removeDraftItem(order.id, idx)" title="移除此品項">✕</button>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-add-option"
+                    style="align-self: flex-start; padding: 3px 10px; font-size: 12px; margin-top: 2px;"
+                    @click="openOrderAddDish(order.id)"
+                  >
+                    ＋ 加新餐點
+                  </button>
+                  <div v-if="editingDrafts[order.id].items.length === 0" style="font-size: 12px; color: #c62828;">
+                    已清空品項，請按「取消」還原、按「＋ 加新餐點」或直接「刪除訂單」。
+                  </div>
+                </div>
+
+                <!-- 一般模式：顯示餐點明細 -->
+                <div v-else style="font-size: 14px; color: #4e342e; flex: 1;">
+                  <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
+                    • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
+                    <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
+                      [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
+                    </span>
+                  </div>
+                </div>
+
+                <!-- 編輯 / 刪除 操作區 -->
+                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                  <!-- 3. 確定要刪除嗎？ 是 / 否 -->
+                  <template v-if="deleteSteps[order.id] === 'confirm'">
+                    <span style="font-size: 12px; color: #c62828; font-weight: bold;">確定要刪除嗎？</span>
+                    <button type="button" class="btn-confirm" style="width: auto; padding: 2px 10px; font-size: 12px; margin: 0; background: #c62828;" @click="deleteOrder(order.id)">是</button>
+                    <button type="button" class="btn-confirm" style="width: auto; padding: 2px 10px; font-size: 12px; margin: 0; background: #8d6e63;" @click="cancelDelete(order.id)">否</button>
+                  </template>
+
+                  <!-- 2. 編輯模式操作鈕：儲存 / 刪除訂單 / 取消 -->
+                  <template v-else-if="deleteSteps[order.id] === 'menu'">
+                    <button type="button" class="btn-confirm" style="width: auto; padding: 2px 10px; font-size: 12px; margin: 0; background: #2e7d32;" @click="saveOrderEdit(order.id)">儲存</button>
+                    <button type="button" class="btn-confirm" style="width: auto; padding: 2px 10px; font-size: 12px; margin: 0; background: #e57373;" @click="askDelete(order.id)">刪除</button>
+                    <button type="button" class="btn-add-option" style="padding: 2px 10px; font-size: 12px; margin: 0;" @click="toggleEditMenu(order.id)">取消</button>
+                  </template>
+
+                  <!-- 1. 預設狀態：編輯 -->
+                  <button v-else type="button" class="btn-add-option" style="padding: 2px 10px; font-size: 12px; margin: 0;" @click="toggleEditMenu(order.id)">編輯</button>
                 </div>
               </div>
 
+              <!-- 第三排：總計 與 接單/製作中按鈕 -->
               <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #d7ccc8; padding-top: 8px;">
-                <strong style="color: #e65100;">總計 ${{ order.total_amount }}</strong>
-
-                <!-- 1. 初始狀態：接單 -->
-                <button
-                  v-if="!orderSteps[order.id]"
-                  type="button"
-                  class="btn-confirm"
-                  style="width: auto; padding: 6px 16px; margin: 0;"
-                  @click="startPreparing(order.id)"
-                >
-                  ✓ 接單
-                </button>
-
-                <!-- 2. 製作中 -->
-                <button
-                  v-else-if="orderSteps[order.id] === 'preparing'"
-                  type="button"
-                  class="btn-confirm"
-                  style="width: auto; padding: 6px 16px; margin: 0; background: #e65100;"
-                  @click="askConfirm(order.id)"
-                >
-                  製作中
-                </button>
+                <strong style="color: #e65100;">
+                  總計 ${{ deleteSteps[order.id] === 'menu' && editingDrafts[order.id] ? editingDrafts[order.id].total_amount : order.total_amount }}
+                </strong>
 
                 <!-- 3. 確定完成嗎？ 是 / 否 -->
-                <div v-else style="display: flex; align-items: center; gap: 8px;">
+                <div v-if="orderSteps[order.id] === 'confirming'" style="display: flex; align-items: center; gap: 8px;">
                   <span style="font-size: 13px; color: #5d4037; font-weight: bold;">確定完成嗎？</span>
                   <button
                     type="button"
@@ -868,6 +1077,139 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
                     @click="cancelConfirm(order.id)"
                   >
                     否
+                  </button>
+                </div>
+
+                <!-- 2. 製作中（來自資料庫 status === 'preparing'） -->
+                <button
+                  v-else-if="order.status === 'preparing'"
+                  type="button"
+                  class="btn-confirm"
+                  style="width: auto; padding: 6px 16px; margin: 0; background: #e65100;"
+                  @click="askConfirm(order.id)"
+                >
+                  製作中
+                </button>
+
+                <!-- 1. 初始狀態：接單 -->
+                <button
+                  v-else
+                  type="button"
+                  class="btn-confirm"
+                  style="width: auto; padding: 6px 16px; margin: 0;"
+                  @click="startPreparing(order.id)"
+                >
+                  ✓ 接單
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 分頁 2 & 3：當日已完成 / 歷史訂單 -->
+        <div v-else class="admin-add-form" style="margin-top: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <div>
+              <h3 style="color: #5d4037; margin: 0;">
+                {{ orderTab === 'today' ? '✓ 當日已完成訂單' : '📜 歷史訂單查詢' }}（{{ historyOrders.length }} 筆）
+              </h3>
+              <p style="color: #5d4037; font-size: 14px; margin: 4px 0 0;">
+                已完成營業額總計：<strong style="color: #e65100;">${{ historyTotalAmount }}</strong>
+              </p>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <!-- 歷史訂單分頁才顯示日期與狀態篩選 -->
+              <template v-if="orderTab === 'history'">
+                <input
+                  type="date"
+                  v-model="historyDate"
+                  class="admin-input"
+                  style="width: auto; margin: 0; padding: 4px 8px;"
+                  @change="fetchHistoryOrders(historyDate, historyStatus)"
+                />
+                <select
+                  v-model="historyStatus"
+                  class="admin-input"
+                  style="width: auto; margin: 0; padding: 4px 8px;"
+                  @change="fetchHistoryOrders(historyDate, historyStatus)"
+                >
+                  <option value="accepted">已完成</option>
+                  <option value="delete">已刪除</option>
+                  <option value="all">全部（已完成+已刪除）</option>
+                </select>
+              </template>
+              <button
+                type="button"
+                class="btn-add-option"
+                @click="fetchHistoryOrders(historyDate, historyStatus)"
+                :disabled="isLoadingHistory"
+              >
+                {{ isLoadingHistory ? '讀取中...' : '↻ 重新整理' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="historyOrders.length === 0" style="color: #8d6e63; font-size: 14px; padding: 12px 0;">
+            這個日期沒有符合條件的訂單紀錄喔～
+          </div>
+
+          <div v-else style="display: flex; flex-direction: column; gap: 12px;">
+            <div
+              v-for="order in historyOrders"
+              :key="order.id"
+              :style="{
+                border: order.status === 'delete' ? '1px solid #ef9a9a' : '1px solid #c8e6c9',
+                borderRadius: '10px',
+                padding: '12px',
+                background: order.status === 'delete' ? '#fff5f5' : '#f9fdf9'
+              }"
+            >
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <strong :style="{ color: order.status === 'delete' ? '#c62828' : '#2e7d32', fontSize: '15px' }">
+                  桌號：{{ order.table_num }}
+                </strong>
+                <span style="font-size: 12px; color: #8d6e63;">
+                  {{ new Date(order.created_at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) }}
+                </span>
+              </div>
+
+              <div style="font-size: 14px; color: #4e342e; margin-bottom: 8px;">
+                <div v-for="(item, idx) in order.items" :key="idx" style="margin-bottom: 4px;">
+                  • {{ item.name }} x {{ item.quantity }}（${{ item.totalPrice }}）
+                  <span v-if="item.options && Object.keys(item.options).length" style="font-size: 12px; color: #8d6e63;">
+                    [{{ Object.values(item.options).filter(Boolean).join(' / ') }}]
+                  </span>
+                </div>
+              </div>
+
+              <div
+                :style="{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  borderTop: order.status === 'delete' ? '1px dashed #ef9a9a' : '1px dashed #c8e6c9',
+                  paddingTop: '8px'
+                }"
+              >
+                <strong :style="{ color: order.status === 'delete' ? '#c62828' : '#2e7d32' }">
+                  總計 ${{ order.total_amount }}
+                </strong>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span
+                    :style="{
+                      fontSize: '12px', fontWeight: 'bold',
+                      color: order.status === 'delete' ? '#c62828' : '#2e7d32'
+                    }"
+                  >
+                    {{ order.status === 'delete' ? '已刪除' : '已完成出餐' }}
+                  </span>
+                  <button
+                    v-if="order.status === 'delete'"
+                    type="button"
+                    class="btn-add-option"
+                    style="padding: 2px 10px; font-size: 12px; margin: 0;"
+                    @click="restoreOrder(order.id)"
+                  >
+                    ↩ 還原訂單
                   </button>
                 </div>
               </div>
@@ -910,12 +1252,23 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
       </div>
     </div>
 
-    <!-- 點餐客製化彈窗 -->
-    <div v-if="isModalOpen" class="modal-overlay" @click="closeModal">
+    <!-- 點餐客製化彈窗（顧客點餐 / 商家編輯訂單共用） -->
+    <div v-if="isModalOpen" class="modal-overlay" @click="handleModalClose">
       <div class="modal-container" @click.stop>
         <div class="modal-header">
           <h3>{{ selectedDish?.name }}</h3>
-          <button class="close-x" @click="closeModal">×</button>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <button
+              v-if="editingOrderTarget"
+              type="button"
+              class="btn-add-option"
+              style="padding: 4px 10px; font-size: 12px; margin: 0;"
+              @click="isModalOpen = false; isDishPickerOpen = true"
+            >
+              換別道菜
+            </button>
+            <button class="close-x" @click="handleModalClose">×</button>
+          </div>
         </div>
         <div class="modal-body">
           <div class="modal-dish-info">
@@ -946,7 +1299,39 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen], ([m1, m2, m3]) => {
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn-confirm" @click="confirmOrder">確認加入購物車</button>
+          <button class="btn-confirm" @click="handleModalConfirm">
+            {{ editingOrderTarget ? (editingOrderTarget.itemIndex === null ? '確認加入此訂單' : '確認更新此品項') : '確認加入購物車' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 商家編輯訂單：挑選餐點彈窗 -->
+    <div v-if="isDishPickerOpen" class="modal-overlay" @click="isDishPickerOpen = false; editingOrderTarget = null">
+      <div class="modal-container" @click.stop style="max-height: 80vh; overflow-y: auto;">
+        <div class="modal-header">
+          <h3>{{ editingOrderTarget?.itemIndex === null ? '選擇要加點的餐點' : '選擇要更換的餐點' }}</h3>
+          <button class="close-x" @click="isDishPickerOpen = false; editingOrderTarget = null">×</button>
+        </div>
+        <div class="modal-body">
+          <div v-for="group in menuData" :key="group.name" style="margin-bottom: 14px;">
+            <div style="font-weight: bold; color: #5d4037; margin-bottom: 6px; border-bottom: 1px solid #efebe9; padding-bottom: 4px;">
+              {{ group.name }}
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <button
+                v-for="dish in group.dishes"
+                :key="dish.id"
+                type="button"
+                class="option-btn"
+                style="display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 8px 12px;"
+                @click="pickDishForOrder(dish)"
+              >
+                <span>{{ dish.name }}</span>
+                <span style="color: #e65100; font-weight: bold;">${{ dish.price }}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
