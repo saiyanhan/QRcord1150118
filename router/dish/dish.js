@@ -60,9 +60,9 @@ router.post('/upload-image', auth, async (ctx) => {
     }
 });
 
-// ✅ 新增餐點（加上 options 欄位，並排在該分類最後面）
+// ✅ 新增餐點（加上 options 與 is_available 欄位，並排在該分類最後面）
 router.post('/upload-dish', auth, async (ctx) => {
-    const { name, price, category_id, unit, note, image_url, options } = ctx.request.body;
+    const { name, price, category_id, unit, note, image_url, options, is_available } = ctx.request.body;
     const merchant_id = ctx.state.user.id;
 
     if (!name || !price || !category_id) {
@@ -100,7 +100,8 @@ router.post('/upload-dish', auth, async (ctx) => {
             image_url: image_url || '',
             merchant_id,
             options: options || [],
-            sort_order: nextOrder
+            sort_order: nextOrder,
+            is_available: is_available !== false // ✅ 預設 true（供應中）
         }])
         .select();
 
@@ -108,9 +109,9 @@ router.post('/upload-dish', auth, async (ctx) => {
     new result(ctx, '餐點新增成功', 200, data).answer();
 });
 
-// ✅ 更新餐點（加上 options 欄位）
+// ✅ 更新餐點（加上 options 與 is_available 欄位）
 router.post('/update-dish', auth, async (ctx) => {
-    const { id, name, price, category_id, unit, note, image_url, options } = ctx.request.body;
+    const { id, name, price, category_id, unit, note, image_url, options, is_available } = ctx.request.body;
     const merchant_id = ctx.state.user.id;
 
     if (!id) {
@@ -138,7 +139,8 @@ router.post('/update-dish', auth, async (ctx) => {
             unit,
             note,
             image_url,
-            options: options || []
+            options: options || [],
+            is_available: is_available === undefined ? undefined : Boolean(is_available) // ✅ 支援更新上下架狀態
         })
         .eq('id', id)
         .eq('merchant_id', merchant_id)
@@ -146,7 +148,28 @@ router.post('/update-dish', auth, async (ctx) => {
 
     if (error) return new result(ctx, error.message, 400).answer();
     new result(ctx, '餐點更新成功', 200, data).answer();
-});     
+});
+
+// ✅ 快速切換餐點「供應中／已售完」狀態
+router.post('/toggle-dish-status', auth, async (ctx) => {
+    const { id, is_available } = ctx.request.body;
+    const merchant_id = ctx.state.user.id;
+
+    if (!id || typeof is_available !== 'boolean') {
+        return new result(ctx, '缺少必要參數', 400).answer();
+    }
+
+    const { data, error } = await supabase
+        .from('dishes')
+        .update({ is_available })
+        .eq('id', id)
+        .eq('merchant_id', merchant_id)
+        .select()
+        .single();
+
+    if (error) return new result(ctx, error.message, 400).answer();
+    new result(ctx, is_available ? '已恢復供應' : '已標記為售完', 200, data).answer();
+});
 
 // ✅ 更新同分類內餐點的顯示順序
 // @body { order: [dishId1, dishId2, ...] } 依陣列順序設定 sort_order

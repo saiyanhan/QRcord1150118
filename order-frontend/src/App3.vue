@@ -22,7 +22,7 @@ const {
 
 // --- 管理後台 ---
 const {
-  newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, deleteDish,
+  newDish, categoryList, isUploading, fetchCategories, uploadImage, addDish, updateDish, toggleDishAvailability, deleteDish,
   addOptionGroup, removeOptionGroup, addOptionValue, removeOptionValue,
   reorderCategories, reorderDishes
 } = useAdmin()
@@ -193,7 +193,7 @@ const toggleAddForm = (categoryId) => {
     expandedCategoryId.value = null
   } else {
     expandedCategoryId.value = categoryId
-    newDish.value = { name: '', price: '', category_id: categoryId, note: '', image_url: '', options: [] }
+    newDish.value = { name: '', price: '', category_id: categoryId, note: '', image_url: '', options: [], is_available: true }
   }
 }
 
@@ -456,22 +456,40 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
         <section v-for="group in menuData" :key="group.name" :id="'cat-' + group.name" class="menu-group">
           <h2 class="category-title">{{ group.name }}</h2>
           <div class="dishes-grid">
-            <div v-for="dish in group.dishes" :key="dish.id" class="dish-card">
-              <div class="dish-detail">
-                <h4 class="dish-name">{{ dish.name }}</h4>
-                <p class="dish-note">{{ dish.note || '日式職人手作料理' }}</p>
-                <div class="dish-footer">
-                  <span class="dish-price">${{ dish.price }}</span>
-                  <button class="add-btn" @click.stop="addToCart(dish)">
-                    <span class="plus-icon">✚</span>
-                  </button>
-                </div>
-              </div>
-              <div class="dish-image-box">
-                <img v-if="dish.image_url" :src="dish.image_url" class="dish-img" />
-                <div v-else class="no-img">Nya</div>
-              </div>
-            </div>
+            <div
+  v-for="dish in group.dishes"
+  :key="dish.id"
+  class="dish-card"
+  :style="dish.is_available === false ? { opacity: 0.55, filter: 'grayscale(0.8)' } : {}"
+>
+  <div class="dish-detail">
+    <h4 class="dish-name" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+      <span>{{ dish.name }}</span>
+      <span
+        v-if="dish.is_available === false"
+        style="display: inline-flex; align-items: center; font-size: 11px; line-height: 1; background: #e57373; color: #fff; padding: 3px 6px; border-radius: 4px;"
+      >
+        已售完
+      </span>
+    </h4>
+    <p class="dish-note">{{ dish.note || '日式職人手作料理' }}</p>
+    <div class="dish-footer">
+      <span class="dish-price">${{ dish.price }}</span>
+      <button
+        class="add-btn"
+        :disabled="dish.is_available === false"
+        :style="dish.is_available === false ? { background: '#bdbdbd', cursor: 'not-allowed' } : {}"
+        @click.stop="dish.is_available !== false && addToCart(dish)"
+      >
+        <span class="plus-icon">{{ dish.is_available === false ? '—' : '✚' }}</span>
+      </button>
+    </div>
+  </div>
+  <div class="dish-image-box">
+    <img v-if="dish.image_url" :src="dish.image_url" class="dish-img" />
+    <div v-else class="no-img">Nya</div>
+  </div>
+</div>
           </div>
         </section>
         <section class="spacer">餐點到底囉~</section>
@@ -843,15 +861,33 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
               @drop="onDishDrop(groupIndex, dishIndex)"
             >
               <div class="dish-detail" style="width: 100%;">
-                <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-                  <span
-                    class="dish-drag-handle"
-                    draggable="true"
-                    @dragstart="onDishDragStart(groupIndex, dishIndex)"
-                    @dragend="onDishDragEnd"
-                    title="拖曳調整此分類內的順序"
-                  >⠿</span>
-                  <span style="font-size:12px; color:#bcaaa4;">拖曳調整順序</span>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span
+                      class="dish-drag-handle"
+                      draggable="true"
+                      @dragstart="onDishDragStart(groupIndex, dishIndex)"
+                      @dragend="onDishDragEnd"
+                      title="拖曳調整此分類內的順序"
+                    >⠿</span>
+                    <span style="font-size:12px; color:#bcaaa4;">拖曳調整順序</span>
+                  </div>
+                  <button
+                    type="button"
+                    @click="toggleDishAvailability(dish)"
+                    :style="{
+                      padding: '3px 10px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      color: '#fff',
+                      background: dish.is_available === false ? '#e57373' : '#2e7d32'
+                    }"
+                  >
+                    {{ dish.is_available === false ? '已售完 / 點擊恢復' : '供應中' }}
+                  </button>
                 </div>
                 <div class="img-upload-box" style="margin-bottom: 8px;">
                   <img v-if="dish.image_url" :src="dish.image_url" class="img-preview" />
@@ -1352,16 +1388,28 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
             </div>
             <div style="display: flex; flex-direction: column; gap: 6px;">
               <button
-                v-for="dish in group.dishes"
-                :key="dish.id"
-                type="button"
-                class="option-btn"
-                style="display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 8px 12px;"
-                @click="pickDishForOrder(dish)"
-              >
-                <span>{{ dish.name }}</span>
-                <span style="color: #e65100; font-weight: bold;">${{ dish.price }}</span>
-              </button>
+  v-for="dish in group.dishes"
+  :key="dish.id"
+  type="button"
+  class="option-btn"
+  :disabled="dish.is_available === false"
+  :style="{
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    textAlign: 'left',
+    padding: '8px 12px',
+    opacity: dish.is_available === false ? 0.5 : 1,
+    cursor: dish.is_available === false ? 'not-allowed' : 'pointer'
+  }"
+  @click="dish.is_available !== false && pickDishForOrder(dish)"
+>
+  <span>
+    {{ dish.name }}
+    <span v-if="dish.is_available === false" style="font-size: 11px; color: #e57373; margin-left: 4px;">(已售完)</span>
+  </span>
+  <span style="color: #e65100; font-weight: bold;">${{ dish.price }}</span>
+</button>
             </div>
           </div>
         </div>

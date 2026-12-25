@@ -5,14 +5,15 @@ const API_BASE = `http://${window.location.hostname}:3000`;
 
 export function useAdmin() {
 
-  // 新增餐點表單狀態（含 options）
+  // 新增餐點表單狀態（含 options 與 is_available）
   const newDish = ref({
     name: '',
     price: '',
     category_id: '',
     note: '',
     image_url: '',
-    options: [] // [{ title: '', values: [{ label: '', extraPrice: 0 }] }]
+    options: [], // [{ title: '', values: [{ label: '', extraPrice: 0 }] }]
+    is_available: true
   })
   const categoryList = ref([])
   const isUploading = ref(false)
@@ -98,7 +99,7 @@ export function useAdmin() {
       .filter(g => g.values.length > 0)
   }
 
-  // 新增餐點（含 options）
+  // 新增餐點（含 options 與 is_available）
   const addDish = async (onSuccess) => {
     if (!newDish.value.name || !newDish.value.price || !newDish.value.category_id) {
       alert('請填寫餐點名稱、價格和分類！')
@@ -117,13 +118,14 @@ export function useAdmin() {
         category_id: newDish.value.category_id,
         note: newDish.value.note,
         image_url: newDish.value.image_url,
-        options: cleanOptionsData(newDish.value.options)
+        options: cleanOptionsData(newDish.value.options),
+        is_available: newDish.value.is_available !== false
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
       if (res.status === 200) {
         alert('新增成功！喵～')
-        newDish.value = { name: '', price: '', category_id: '', note: '', image_url: '', options: [] }
+        newDish.value = { name: '', price: '', category_id: '', note: '', image_url: '', options: [], is_available: true }
         if (onSuccess) onSuccess()
       }
     } catch (err) {
@@ -135,7 +137,7 @@ export function useAdmin() {
     }
   }
 
-  // 修改餐點（含 options，保留原有項目）
+  // 修改餐點（含 options 與 is_available）
   const updateDish = async (dish) => {
     try {
       const token = localStorage.getItem('nya_token')
@@ -146,7 +148,8 @@ export function useAdmin() {
         note: dish.note,
         category_id: dish.category_id,
         image_url: dish.image_url,
-        options: cleanOptionsData(dish.options)
+        options: cleanOptionsData(dish.options),
+        is_available: dish.is_available !== false
       }, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
@@ -159,6 +162,31 @@ export function useAdmin() {
         alert('登入已過期，請重新登入！')
       } else {
         alert('修改失敗，請檢查連線。')
+      }
+      return false
+    }
+  }
+
+  // ✅ 一鍵切換餐點「供應中／已售完」狀態
+  const toggleDishAvailability = async (dish) => {
+    const nextStatus = dish.is_available === false ? true : false
+    try {
+      const token = localStorage.getItem('nya_token')
+      const res = await axios.post(`${API_BASE}/api/product/toggle-dish-status`, {
+        id: dish.id,
+        is_available: nextStatus
+      }, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      if (res.status === 200) {
+        dish.is_available = nextStatus
+        return true
+      }
+    } catch (err) {
+      if (err.response?.status === 401) {
+        alert('登入已過期，請重新登入！')
+      } else {
+        alert('狀態切換失敗，請檢查連線。')
       }
       return false
     }
@@ -221,6 +249,7 @@ export function useAdmin() {
     uploadImage,
     addDish,
     updateDish,
+    toggleDishAvailability,
     deleteDish,
     addOptionGroup,
     removeOptionGroup,
