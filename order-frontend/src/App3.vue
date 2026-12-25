@@ -81,6 +81,97 @@ const historyTotalAmount = computed(() =>
     .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
 )
 
+// --- 匯出營業額 / 熱銷統計 / 訂單明細 CSV ---
+const exportOrdersCSV = () => {
+  const list = historyOrders.value || []
+  if (list.length === 0) {
+    alert('目前沒有可匯出的訂單資料喔！')
+    return
+  }
+
+  // 只統計「已完成 (accepted)」的訂單作為營收與熱銷依據
+  const acceptedOrders = list.filter(o => o.status === 'accepted')
+  const totalSales = acceptedOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+  const orderCount = acceptedOrders.length
+  const avgPrice = orderCount > 0 ? Math.round(totalSales / orderCount) : 0
+
+  // 計算熱銷排行
+  const dishStats = {}
+  acceptedOrders.forEach(order => {
+    (order.items || []).forEach(item => {
+      if (!dishStats[item.name]) {
+        dishStats[item.name] = { qty: 0, revenue: 0 }
+      }
+      dishStats[item.name].qty += Number(item.quantity || 0)
+      dishStats[item.name].revenue += Number(item.totalPrice || 0)
+    })
+  })
+  const ranking = Object.entries(dishStats)
+    .map(([name, info]) => ({ name, ...info }))
+    .sort((a, b) => b.qty - a.qty)
+
+  // 安全處理 CSV 特殊字元（逗號、雙引號、換行）
+  const escapeCSV = (val) => {
+    const str = String(val ?? '')
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`
+    }
+    return str
+  }
+
+  const rows = []
+  const reportDate = historyDate.value || '未指定日期'
+
+  // 區塊 1：營收摘要
+  rows.push(['【喵子食堂 營收統計報表】'])
+  rows.push(['統計日期', reportDate])
+  rows.push(['已完成單數', orderCount])
+  rows.push(['總營業額', totalSales])
+  rows.push(['平均客單價', avgPrice])
+  rows.push([])
+
+  // 區塊 2：熱銷排行
+  rows.push(['【熱銷餐點排行】'])
+  rows.push(['排名', '餐點名稱', '售出份數', '銷售額'])
+  ranking.forEach((item, idx) => {
+    rows.push([idx + 1, item.name, item.qty, item.revenue])
+  })
+  rows.push([])
+
+  // 區塊 3：訂單明細
+  rows.push(['【訂單明細】'])
+  rows.push(['時間', '桌號', '狀態', '餐點內容', '訂單金額'])
+  list.forEach(order => {
+    const timeStr = new Date(order.created_at).toLocaleTimeString('zh-TW', {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+    const statusText = order.status === 'accepted' ? '已完成' : (order.status === 'delete' ? '已刪除' : order.status)
+    const itemsText = (order.items || [])
+      .map(i => {
+        const opts = i.options && Object.keys(i.options).length
+          ? `[${Object.values(i.options).filter(Boolean).join('/')}]`
+          : ''
+        return `${i.name} x${i.quantity}${opts}`
+      })
+      .join('；')
+    rows.push([timeStr, order.table_num, statusText, itemsText, order.total_amount])
+  })
+
+  // 加上 UTF-8 BOM (\uFEFF) 避免 Excel 開啟中文亂碼
+  const csvContent = '\uFEFF' + rows.map(r => r.map(escapeCSV).join(',')).join('\r\n')
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `喵子食堂_營收報表_${reportDate}.csv`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
 // 只有在進入「接單系統」畫面時才開始每 5 秒抓一次新訂單，切回其他頁或離開時停止
 watch(currentView, (view) => {
   if (view === 'orders') {
@@ -781,10 +872,12 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
           :key="group.name"
           :id="'cat-' + group.name"
           class="menu-group">
-          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 4px;margin-top: 40px;">
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; margin-top: 40px; flex-wrap: wrap;">
             <input
               v-model="group.name"
               class="category-title-input"
+              :size="Math.max((group.name || '').length * 2 + 1, 6)"
+              style="width: auto; max-width: 100%;"
               @focus="oldCatName = group.name"
               @blur="saveCategoryName(group)"
               @keyup.enter="$event.target.blur()"
@@ -793,6 +886,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
             <button
               @click="toggleAddForm(group.dishes[0]?.category_id || group.name)"
               class="btn-add-option"
+              style="flex-shrink: 0; white-space: nowrap;"
               :style="expandedCategoryId === (group.dishes[0]?.category_id || group.name) ? 'background:#e57373;' : ''"
             >
               {{ expandedCategoryId === (group.dishes[0]?.category_id || group.name) ? '✕ 收起' : '＋ 新增餐點' }}
@@ -1207,6 +1301,15 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
                   <option value="all">全部（已完成+已刪除）</option>
                 </select>
               </template>
+              <button
+                type="button"
+                class="btn-add-option"
+                style="background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; font-weight: bold;"
+                :disabled="historyOrders.length === 0"
+                @click="exportOrdersCSV"
+              >
+                📥 匯出報表
+              </button>
               <button
                 type="button"
                 class="btn-add-option"

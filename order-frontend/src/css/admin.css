@@ -319,33 +319,29 @@
 }
 
 .category-title-input {
-  font-size: 20px !important;
+  background: transparent;       /* 拿掉白色背景 */
+  border: none;                  /* 拿掉四邊框線 */
+  border-bottom: 2px solid transparent; /* 預留底線位置，滑入時不會跳動 */
+  padding: 2px 4px;
+  font-size: 22px !important;             /* 跟原本標題大小一致，可視需要微調 */
   font-weight: bold;
   color: #5d4037;
-  background: transparent;
-  border: 1px dashed transparent;
-  border-radius: 6px;
-  padding: 2px 6px;
-  margin: 0;
-  width: auto;
-  min-width: 100px;
-  transition: all 0.2s;
-  cursor: pointer;
-}
-
-/* 滑鼠移上去才微微提示可編輯 */
-.category-title-input:hover {
-  border-color: #bcaaa4;
-  background: rgba(255, 255, 255, 0.5);
-}
-
-/* 點下去打字時才顯示白底實線框 */
-.category-title-input:focus {
   outline: none;
-  border-style: solid;
-  border-color: #5d4037;
-  background: #fff;
+  width: auto;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+/* 滑鼠移過去時，提示這裡可以點 */
+.category-title-input:hover {
+  border-bottom-color: #d7ccc8;
   cursor: text;
+}
+
+/* 正在編輯時，顯示底線跟淡淡底色 */
+.category-title-input:focus {
+  border-bottom-color: #5d4037;
+  background: rgba(255, 255, 255, 0.5);
+  border-radius: 4px 4px 0 0;
 }
 
 @media (max-width: 600px) {
