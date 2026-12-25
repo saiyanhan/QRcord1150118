@@ -456,6 +456,53 @@ const scrollToTop = () => {
   })
 }
 
+const scrollToQR = () => {
+  const el = document.getElementById('qr-code-section')
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
+// --- 桌號 QR Code 產生器 ---
+// --- 桌號 QR Code 產生器 ---
+const qrTableNum = ref('1')
+const qrBaseUrl = ref(window.location.origin) // 預設抓目前網址，也可手動改成 http://192.168.x.x:5173
+
+const qrUrl = computed(() => {
+  const base = (qrBaseUrl.value || window.location.origin).trim().replace(/\/+$/, '')
+  const table = encodeURIComponent(qrTableNum.value.trim() || '1')
+  return `${base}/?shop=meowzi&table=${table}`
+})
+const qrImageUrl = computed(() => {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrUrl.value)}`
+})
+
+const downloadQRCode = async () => {
+  try {
+    const res = await fetch(qrImageUrl.value)
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `喵子食堂_桌號${qrTableNum.value.trim() || '1'}_QRCode.png`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    window.open(qrImageUrl.value, '_blank')
+  }
+}
+
+const copyQRUrl = async () => {
+  try {
+    await navigator.clipboard.writeText(qrUrl.value)
+    alert('已複製點餐連結！')
+  } catch {
+    prompt('請手動複製連結：', qrUrl.value)
+  }
+}
+
 // --- 生命週期 ---
 onMounted(() => {
   fetchMenu()
@@ -549,39 +596,39 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
           <h2 class="category-title">{{ group.name }}</h2>
           <div class="dishes-grid">
             <div
-  v-for="dish in group.dishes"
-  :key="dish.id"
-  class="dish-card"
-  :style="dish.is_available === false ? { opacity: 0.55, filter: 'grayscale(0.8)' } : {}"
->
-  <div class="dish-detail">
-    <h4 class="dish-name" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-      <span>{{ dish.name }}</span>
-      <span
-        v-if="dish.is_available === false"
-        style="display: inline-flex; align-items: center; font-size: 11px; line-height: 1; background: #e57373; color: #fff; padding: 3px 6px; border-radius: 4px;"
-      >
-        已售完
-      </span>
-    </h4>
-    <p class="dish-note">{{ dish.note || '日式職人手作料理' }}</p>
-    <div class="dish-footer">
-      <span class="dish-price">${{ dish.price }}</span>
-      <button
-        class="add-btn"
-        :disabled="dish.is_available === false"
-        :style="dish.is_available === false ? { background: '#bdbdbd', cursor: 'not-allowed' } : {}"
-        @click.stop="dish.is_available !== false && addToCart(dish)"
-      >
-        <span class="plus-icon">{{ dish.is_available === false ? '—' : '✚' }}</span>
-      </button>
-    </div>
-  </div>
-  <div class="dish-image-box">
-    <img v-if="dish.image_url" :src="dish.image_url" class="dish-img" />
-    <div v-else class="no-img">Nya</div>
-  </div>
-</div>
+              v-for="dish in group.dishes"
+              :key="dish.id"
+              class="dish-card"
+              :style="dish.is_available === false ? { opacity: 0.55, filter: 'grayscale(0.8)' } : {}"
+            >
+              <div class="dish-detail">
+                <h4 class="dish-name" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <span>{{ dish.name }}</span>
+                  <span
+                    v-if="dish.is_available === false"
+                    style="display: inline-flex; align-items: center; font-size: 11px; line-height: 1; background: #e57373; color: #fff; padding: 3px 6px; border-radius: 4px;"
+                  >
+                    已售完
+                  </span>
+                </h4>
+                <p class="dish-note">{{ dish.note || '日式職人手作料理' }}</p>
+                <div class="dish-footer">
+                  <span class="dish-price">${{ dish.price }}</span>
+                  <button
+                    class="add-btn"
+                    :disabled="dish.is_available === false"
+                    :style="dish.is_available === false ? { background: '#bdbdbd', cursor: 'not-allowed' } : {}"
+                    @click.stop="dish.is_available !== false && addToCart(dish)"
+                  >
+                    <span class="plus-icon">{{ dish.is_available === false ? '—' : '✚' }}</span>
+                  </button>
+                </div>
+              </div>
+              <div class="dish-image-box">
+                <img v-if="dish.image_url" :src="dish.image_url" class="dish-img" />
+                <div v-else class="no-img">Nya</div>
+              </div>
+            </div>
           </div>
         </section>
         <section class="spacer">餐點到底囉~</section>
@@ -641,7 +688,7 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
           </div>
         </nav>
 
-        <!-- 後台編輯控制工具列 Nav（回到上一步 / 下一步 / 回頂端 / 一鍵儲存） -->
+        <!-- 後台編輯控制工具列 Nav（回到上一步 / 下一步 / 回頂端 / QR Code 區 / 一鍵儲存） -->
         <nav class="admin-action-nav">
           <div class="container admin-action-wrapper">
             <div class="history-btn-group">
@@ -670,6 +717,14 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
                 title="回到頁面頂端"
               >
                 ↑ 回頂端
+              </button>
+              <button
+                type="button"
+                class="btn-history"
+                @click="scrollToQR"
+                title="前往 QR Code 產生器"
+              >
+                📱 QR Code 區
               </button>
             </div>
 
@@ -1059,6 +1114,54 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
             </div>
           </div>
         </div>
+
+        <!-- 桌號 QR Code 產生器（最底部） -->
+        <div
+          id="qr-code-section"
+          class="admin-add-form"
+          style="margin-top: 40px; scroll-margin-top: 160px;"
+        >
+          <h3 style="color: #5d4037; margin: 0 0 12px 0;">📱 桌號 QR Code 產生器</h3>
+          <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+            <div style="background: #fff; padding: 10px; border: 1px solid #d7ccc8; border-radius: 10px; text-align: center;">
+              <img :src="qrImageUrl" alt="QR Code" style="width: 160px; height: 160px; display: block;" />
+              <div style="font-size: 12px; color: #5d4037; font-weight: bold; margin-top: 4px;">
+                桌號：{{ qrTableNum || '1' }}
+              </div>
+            </div>
+
+            <div style="flex: 1; min-width: 220px;">
+
+              <label class="admin-label">點餐網址 / 目前 IP（換 Wi-Fi 或開 Tunnel 可直接改這裡）</label>
+              <input
+                v-model="qrBaseUrl"
+                class="admin-input"
+                placeholder="例：http://192.168.1.106:5173"
+                style="max-width: 320px; margin-bottom: 10px;"
+              />
+              
+              <label class="admin-label">輸入桌號（例：1、2、A1、外帶）</label>
+              <input
+                v-model="qrTableNum"
+                class="admin-input"
+                placeholder="請輸入桌號"
+                style="max-width: 200px;"
+              />
+              <div style="font-size: 12px; color: #8d6e63; margin: 8px 0; word-break: break-all;">
+                對應連結：{{ qrUrl }}
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn-confirm" style="width: auto; padding: 6px 14px; margin: 0;" @click="downloadQRCode">
+                  📥 下載 QR Code
+                </button>
+                <button type="button" class="btn-add-option" style="padding: 6px 14px; margin: 0;" @click="copyQRUrl">
+                  📋 複製連結
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <section class="spacer">餐點到底囉~</section>
       </div>
     </main>
@@ -1506,28 +1609,28 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
             </div>
             <div style="display: flex; flex-direction: column; gap: 6px;">
               <button
-  v-for="dish in group.dishes"
-  :key="dish.id"
-  type="button"
-  class="option-btn"
-  :disabled="dish.is_available === false"
-  :style="{
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    textAlign: 'left',
-    padding: '8px 12px',
-    opacity: dish.is_available === false ? 0.5 : 1,
-    cursor: dish.is_available === false ? 'not-allowed' : 'pointer'
-  }"
-  @click="dish.is_available !== false && pickDishForOrder(dish)"
->
-  <span>
-    {{ dish.name }}
-    <span v-if="dish.is_available === false" style="font-size: 11px; color: #e57373; margin-left: 4px;">(已售完)</span>
-  </span>
-  <span style="color: #e65100; font-weight: bold;">${{ dish.price }}</span>
-</button>
+                v-for="dish in group.dishes"
+                :key="dish.id"
+                type="button"
+                class="option-btn"
+                :disabled="dish.is_available === false"
+                :style="{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  textAlign: 'left',
+                  padding: '8px 12px',
+                  opacity: dish.is_available === false ? 0.5 : 1,
+                  cursor: dish.is_available === false ? 'not-allowed' : 'pointer'
+                }"
+                @click="dish.is_available !== false && pickDishForOrder(dish)"
+              >
+                <span>
+                  {{ dish.name }}
+                  <span v-if="dish.is_available === false" style="font-size: 11px; color: #e57373; margin-left: 4px;">(已售完)</span>
+                </span>
+                <span style="color: #e65100; font-weight: bold;">${{ dish.price }}</span>
+              </button>
             </div>
           </div>
         </div>
