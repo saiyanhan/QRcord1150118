@@ -49,6 +49,7 @@ const {
 // --- 即時訂單（接單系統用） ---
 const {
   orders, orderSteps, deleteSteps, editingDrafts, isLoadingOrders, fetchOrders,
+  soundEnabled, toggleSound,
   historyOrders, isLoadingHistory, historyDate, historyStatus, fetchHistoryOrders, restoreOrder,
   startPreparing, askConfirm, cancelConfirm, acceptOrder,
   toggleEditMenu, askDelete, cancelDelete, deleteOrder,
@@ -1107,11 +1108,25 @@ watch([isModalOpen, isCartModalOpen, isLoginModalOpen, isDishPickerOpen], ([m1, 
 
         <!-- 分頁 1：待處理 / 製作中 -->
         <div v-if="orderTab === 'active'" class="admin-add-form" style="margin-top: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
             <h3 style="color: #5d4037; margin: 0;">🔔 待處理訂單（{{ orders.length }}）</h3>
-            <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
-              {{ isLoadingOrders ? '更新中...' : '↻ 重新整理' }}
-            </button>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button
+                type="button"
+                class="btn-add-option"
+                :style="{
+                  background: soundEnabled ? '#e8f5e9' : '#f5f5f5',
+                  color: soundEnabled ? '#2e7d32' : '#9e9e9e',
+                  borderColor: soundEnabled ? '#a5d6a7' : '#d7ccc8'
+                }"
+                @click="toggleSound"
+              >
+                {{ soundEnabled ? '🔊 提示音：開' : '🔇 提示音：關' }}
+              </button>
+              <button type="button" class="btn-add-option" @click="fetchOrders" :disabled="isLoadingOrders">
+                {{ isLoadingOrders ? '更新中...' : '↻ 重新整理' }}
+              </button>
+            </div>
           </div>
 
           <div v-if="orders.length === 0" style="color: #8d6e63; font-size: 14px; padding: 12px 0;">

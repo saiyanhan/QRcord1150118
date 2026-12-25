@@ -17,6 +17,52 @@ export function useOrders() {
   const editingDrafts = ref({})
   let pollTimer = null
 
+  // --- 新訂單提示音設定 ---
+  const soundEnabled = ref(localStorage.getItem('nya_order_sound') !== 'off')
+  let isFirstFetch = true
+  let knownOrderIds = new Set()
+
+  // 使用 Web Audio API 播放清脆的「叮咚」兩聲
+  const playNewOrderSound = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext
+      if (!AudioCtx) return
+      const ctx = new AudioCtx()
+      const now = ctx.currentTime
+
+      const playTone = (freq, startTime, duration, volume = 0.25) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, startTime)
+
+        gain.gain.setValueAtTime(0.001, startTime)
+        gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration)
+
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(startTime)
+        osc.stop(startTime + duration)
+      }
+
+      // 叮（E5: 659Hz）→ 咚（C5: 523Hz）
+      playTone(659.25, now, 0.22)
+      playTone(523.25, now + 0.18, 0.35)
+    } catch (err) {
+      console.warn('無法播放提示音:', err)
+    }
+  }
+
+  // 切換提示音開關（開啟時順便播一聲讓瀏覽器解鎖音效權限）
+  const toggleSound = () => {
+    soundEnabled.value = !soundEnabled.value
+    localStorage.setItem('nya_order_sound', soundEnabled.value ? 'on' : 'off')
+    if (soundEnabled.value) {
+      playNewOrderSound()
+    }
+  }
+
   // 撈取待處理 & 製作中訂單
   const fetchOrders = async () => {
     isLoadingOrders.value = true
@@ -24,7 +70,22 @@ export function useOrders() {
       const res = await axios.get(`${API_BASE}/api/order/list`, {
         params: { shop: shopSlug }
       })
-      orders.value = Array.isArray(res.data?.data) ? res.data.data : []
+      const list = Array.isArray(res.data?.data) ? res.data.data : []
+
+      if (isFirstFetch) {
+        // 第一次進頁面只記錄現有 ID，不播放提示音
+        knownOrderIds = new Set(list.map(o => o.id))
+        isFirstFetch = false
+      } else {
+        // 檢查是否有「之前沒見過」的新訂單
+        const hasNewOrder = list.some(o => !knownOrderIds.has(o.id))
+        if (hasNewOrder && soundEnabled.value) {
+          playNewOrderSound()
+        }
+        knownOrderIds = new Set(list.map(o => o.id))
+      }
+
+      orders.value = list
     } catch (err) {
       console.error('讀取訂單列表失敗:', err)
     } finally {
@@ -74,6 +135,7 @@ export function useOrders() {
 
   const startPolling = (intervalMs = 5000) => {
     stopPolling()
+    isFirstFetch = true
     fetchOrders()
     pollTimer = setInterval(fetchOrders, intervalMs)
   }
@@ -193,6 +255,7 @@ export function useOrders() {
       alert('儲存失敗：' + (err.response?.data?.msg || err.message))
     }
   }
+
   // 在編輯草稿中「新增」或「替換」一道菜（itemIndex === null 代表加新菜）
   const applyDraftItem = (orderId, itemIndex, newItem) => {
     const draft = editingDrafts.value[orderId]
@@ -205,6 +268,7 @@ export function useOrders() {
     }
     recalcDraftTotal(draft)
   }
+
   // --- 歷史訂單 & 當日訂單 ---
   const getTodayStr = () => {
     const now = new Date()
@@ -252,6 +316,9 @@ export function useOrders() {
     isLoadingOrders,
     deleteSteps,
     editingDrafts,
+    soundEnabled,
+    toggleSound,
+    playNewOrderSound,
     toggleEditMenu,
     askDelete,
     cancelDelete,
